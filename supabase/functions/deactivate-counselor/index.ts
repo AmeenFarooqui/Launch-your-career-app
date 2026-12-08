@@ -15,6 +15,12 @@ Deno.serve(safe(async (req) => {
   // Accept {counselor_id} from an operator, or a database webhook payload {record: {id}}.
   const body = await readJson(req);
   const record = body.record as { id?: unknown } | undefined;
+  // A database webhook fires on every counselors update: only act when approval is revoked.
+  const oldRecord = body.old_record as { approved?: unknown } | undefined;
+  const newRecord = body.record as { approved?: unknown } | undefined;
+  if (body.type === "UPDATE" && !(oldRecord?.approved === true && newRecord?.approved === false)) {
+    return json({ skipped: true });
+  }
   const counselor_id = typeof body.counselor_id === "string" ? body.counselor_id : record?.id;
   if (typeof counselor_id !== "string" || !counselor_id) throw new HttpError(400, "counselor_id is required");
 
