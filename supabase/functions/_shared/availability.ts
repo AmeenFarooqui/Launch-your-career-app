@@ -8,7 +8,8 @@ export function zonedTimeToUtc(day: Date, hhmm: string, timezone: string): numbe
   return localToUtc(dateStr, hhmm, timezone);
 }
 
-function localToUtc(dateStr: string, hhmm: string, timezone: string): number {
+// For a repeated local time (fall back) `which` picks the first or the last occurrence.
+function localToUtc(dateStr: string, hhmm: string, timezone: string, which: "first" | "last" = "first"): number {
   const [hours, minutes] = hhmm.split(":").map(Number);
   const localIso = `${dateStr}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
   const guess = new Date(`${localIso}Z`).getTime();
@@ -17,7 +18,7 @@ function localToUtc(dateStr: string, hhmm: string, timezone: string): number {
   const offsets = [-dayMs, dayMs].map((d) => getTimezoneOffsetMinutes(timezone, new Date(guess + d)));
   const candidates = offsets.map((o) => guess - o * 60 * 1000);
   const valid = candidates.filter((c, i) => getTimezoneOffsetMinutes(timezone, new Date(c)) === offsets[i]);
-  if (valid.length > 0) return Math.min(...valid); // ambiguous (fall back): take the first occurrence
+  if (valid.length > 0) return which === "first" ? Math.min(...valid) : Math.max(...valid);
   return Math.max(...candidates); // skipped (spring forward): shift forward past the gap
 }
 
@@ -97,7 +98,9 @@ export function computeOpenSlots({
     for (const range of ranges) {
       if (!Array.isArray(range) || range.length !== 2) continue;
       const rangeStart = localToUtc(dateStr, String(range[0]), timezone);
-      const rangeEnd = localToUtc(dateStr, String(range[1]), timezone);
+      // The later occurrence of a repeated closing time, so the repeated hour is not cut short;
+      // the wall-clock checks below drop anything that does not really fit.
+      const rangeEnd = localToUtc(dateStr, String(range[1]), timezone, "last");
 
       const openMin = toMinutes(String(range[0]));
       const closeMin = toMinutes(String(range[1]));
@@ -106,11 +109,16 @@ export function computeOpenSlots({
         if (t < from.getTime()) continue;
         const slotEnd = t + durationMs;
         // Around a DST change the instants can drift outside the configured local hours
-        // (a skipped closing time, or the repeated hour), so check the wall clock too.
-        const startLocal = localMinutes(t, timezone);
+        // (a skipped closing time, or a clock rollback inside the session), so walk the whole
+        // elapsed session and require the wall clock to stay inside the window throughout.
+        let inHours = true;
+        for (let s = t; s < slotEnd && inHours; s += 15 * 60 * 1000) {
+          const lm = localMinutes(s, timezone);
+          inHours = lm >= openMin && lm < closeMin;
+        }
         // Measured one minute early so a slot ending exactly at a clock change keeps its own wall time.
         const endLocal = localMinutes(slotEnd - 60 * 1000, timezone) + 1;
-        if (startLocal < openMin || endLocal > closeMin || endLocal <= startLocal) continue;
+        if (!inHours || endLocal > closeMin) continue;
         const overlapsBusy = busy.some((b) => {
           const busyStart = new Date(b.start).getTime() - bufferMs;
           const busyEnd = new Date(b.end).getTime() + bufferMs;

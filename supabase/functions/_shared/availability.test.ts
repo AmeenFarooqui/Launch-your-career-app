@@ -64,6 +64,31 @@ Deno.test("computeOpenSlots - fall-back never offers a start before the local op
   assertEquals(slots, ["2026-11-01T06:30:00.000Z", "2026-11-01T07:30:00.000Z"]);
 });
 
+Deno.test("computeOpenSlots - a session that spans the fall-back rollback must stay inside the hours", () => {
+  // 01:30-03:00 with a 90 minute session: starting at 01:30 CDT would run through 01:00-01:30 CST.
+  const slots = computeOpenSlots({
+    busy: [],
+    workingHours: { sun: [["01:30", "03:00"]] },
+    timezone: "America/Chicago",
+    durationMinutes: 90,
+    from: new Date("2026-11-01T05:30:00Z"),
+    days: 1,
+  });
+  assertEquals(slots, ["2026-11-01T07:30:00.000Z"]);
+});
+
+Deno.test("computeOpenSlots - both occurrences of a repeated hour are offered when each fits", () => {
+  const slots = computeOpenSlots({
+    busy: [],
+    workingHours: { sun: [["01:00", "01:30"]] },
+    timezone: "America/Chicago",
+    durationMinutes: 30,
+    from: new Date("2026-11-01T05:30:00Z"),
+    days: 1,
+  });
+  assertEquals(slots, ["2026-11-01T06:00:00.000Z", "2026-11-01T07:00:00.000Z"]);
+});
+
 Deno.test("zonedTimeToUtc - an ambiguous fall-back time takes the first occurrence", () => {
   // 2026-11-01 01:30 happens twice in Chicago; the first is CDT (UTC-5) = 06:30Z.
   const utcMs = zonedTimeToUtc(new Date("2026-11-01T12:00:00Z"), "01:30", "America/Chicago");
