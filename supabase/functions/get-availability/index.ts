@@ -1,79 +1,57 @@
 // supabase/functions/get-availability/index.ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getAccessToken, freeBusyQuery, GoogleTokenError } from "../_shared/google-calendar.ts";
 import { isDurationOfferedByCounselor, isFarEnoughInAdvance } from "../_shared/booking-rules.ts";
 import { computeOpenSlots } from "../_shared/availability.ts";
-import { corsHeaders } from "../_shared/cors.ts";
+import { HttpError, json, readJson, requireInt, requireString, safe } from "../_shared/http.ts";
+import { adminClient, requireUser } from "../_shared/auth.ts";
 
 const DAYS_AHEAD = 14;
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
-  }
+Deno.serve(safe(async (req) => {
+  // Each call hits Google, so keep it behind a login.
+  await requireUser(req);
 
-  const { counselor_id, duration_minutes } = await req.json();
-  if (!counselor_id || !duration_minutes) {
-    return new Response(
-      JSON.stringify({ error: "counselor_id and duration_minutes are required" }),
-      { status: 400, headers: corsHeaders }
-    );
-  }
+  const body = await readJson(req);
+  const counselor_id = requireString(body, "counselor_id");
+  const duration_minutes = requireInt(body, "duration_minutes");
 
-  const adminClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-  );
+  const admin = adminClient();
 
-  const { data: counselor, error: counselorError } = await adminClient
+  const { data: counselor, error: counselorError } = await admin
     .from("counselors")
     .select("allowed_durations, timezone, working_hours, calendar_connected, approved")
     .eq("id", counselor_id)
     .single();
-  if (counselorError || !counselor) {
-    return new Response(JSON.stringify({ error: "Counselor not found" }), { status: 404, headers: corsHeaders });
-  }
+  if (counselorError || !counselor) throw new HttpError(404, "Counselor not found");
 
   if (!isDurationOfferedByCounselor(duration_minutes, counselor.allowed_durations)) {
-    return new Response(
-      JSON.stringify({ error: "This counselor does not offer that duration" }),
-      { status: 400, headers: corsHeaders }
-    );
+    throw new HttpError(400, "This counselor does not offer that duration");
   }
-  if (!counselor.approved) {
-    return new Response(JSON.stringify({ slots: [] }), { status: 200, headers: corsHeaders });
-  }
-  if (!counselor.calendar_connected) {
-    return new Response(JSON.stringify({ slots: [] }), { status: 200, headers: corsHeaders });
+  if (!counselor.approved || !counselor.calendar_connected || !counselor.timezone) {
+    return json({ slots: [] });
   }
 
-  const { data: tokenRow } = await adminClient
+  const { data: tokenRow } = await admin
     .from("counselor_tokens")
     .select("refresh_token")
     .eq("counselor_id", counselor_id)
     .single();
-  if (!tokenRow) {
-    return new Response(JSON.stringify({ slots: [] }), { status: 200, headers: corsHeaders });
-  }
+  if (!tokenRow) return json({ slots: [] });
 
   let accessToken: string;
   try {
     accessToken = await getAccessToken(tokenRow.refresh_token);
   } catch (error) {
     if (error instanceof GoogleTokenError) {
-      await adminClient.from("counselors").update({ calendar_connected: false }).eq("id", counselor_id);
-      return new Response(JSON.stringify({ slots: [] }), { status: 200, headers: corsHeaders });
+      await admin.from("counselors").update({ calendar_connected: false }).eq("id", counselor_id);
+      return json({ slots: [] });
     }
     throw error;
   }
 
   const now = new Date();
-  const timeMin = now.toISOString();
   const timeMax = new Date(now.getTime() + DAYS_AHEAD * 24 * 60 * 60 * 1000).toISOString();
-  const busy = await freeBusyQuery(accessToken, "primary", timeMin, timeMax);
+  const busy = await freeBusyQuery(accessToken, "primary", now.toISOString(), timeMax);
 
   const slots = computeOpenSlots({
     busy,
@@ -84,5 +62,5 @@ Deno.serve(async (req) => {
     days: DAYS_AHEAD,
   }).filter((slot) => isFarEnoughInAdvance(slot, now));
 
-  return new Response(JSON.stringify({ slots }), { status: 200, headers: corsHeaders });
-});
+  return json({ slots });
+}));

@@ -1,0 +1,16 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.116.0";
+import { HttpError } from "./http.ts";
+
+export function adminClient() {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+}
+
+// Resolves the calling user from the Authorization header or throws a 401.
+export async function requireUser(req: Request) {
+  const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+  });
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) throw new HttpError(401, "Not authenticated");
+  return data.user;
+}
