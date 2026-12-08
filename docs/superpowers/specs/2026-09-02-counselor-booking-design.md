@@ -60,13 +60,24 @@ Called by the portal immediately after the Google OAuth redirect completes (the 
 
 ### `create-booking(counselor_id, start_time, duration_minutes)`
 1. Validate input types, `duration_minutes ∈ allowed_durations`, `start_time ≥ now() + 2h`, that the student has fewer than 3 upcoming confirmed bookings, and that `start_time` is a slot `get-availability` would offer (working hours, 30-minute grid, live freebusy).
-2. Validate the caller's profile has `email` and `guardian_email` set (`guardian_email ≠ email`); if missing, the app collects them first via a one-time modal before calling this.
+2. Validate the caller's profile has `email` and `guardian_email` set (`guardian_email ≠ email`) **and that both addresses are verified** (see "Email verification" below); if missing or unverified, the app collects and verifies them first via a one-time flow before calling this.
 3. Compute `end_time = start_time + duration_minutes`.
 4. Create a Google Calendar event on the counselor's calendar: `conferenceData.createRequest` (auto-generates the Meet link), attendees = student's email + counselor + guardian's email (`optional: true`), `guestsCanInviteOthers: false`, `sendUpdates: 'all'`. **This single call is the entire notification mechanism** — Google emails the confirmation to all three parties natively; no separate email service exists in this design.
 5. Insert the `bookings` row. If the exclusion constraint rejects it (lost a race to a concurrent booking), delete the just-created Calendar event and return "slot no longer available."
 6. Best-effort Expo push to the student's `push_token` (non-blocking — booking succeeds even if push fails or no token is on file).
 
 Note on the guardian attendee: because they're a real Calendar attendee (not a stripped-down notice), they receive the same Meet link and could join the live call. This is intentional — for this app's minor-safety context, standing parental access to observe is the desired behavior, not an accidental leak.
+
+### Email verification (required before a first booking)
+**Why:** accounts are anonymous and free, and `create-booking` makes the counselor's Google account email both addresses. Without proof of ownership, anyone could use a counselor's account to send invites to arbitrary people, including a minor's contact details. Both the student's and the guardian's address must be verified.
+
+**Design (decided 2026-12-08):**
+- New table `email_verifications(user_id, email, verified_at)`, with RLS enabled and **no client policies**, so only the service role writes it. It is separate from `profiles` on purpose: row-level security cannot stop a student editing a "verified" column on their own profile row.
+- A verification only counts while it matches the address currently on the profile, so editing `email` or `guardian_email` automatically invalidates it with no trigger.
+- Flow: the app sends a one-time code to the address using Supabase's built-in email OTP on a throwaway client (no stored session). The student enters the code, and the app passes that throwaway session's token to a new Edge Function `verify-email`. The function checks the token's address and confirmation, records the row, and deletes the throwaway auth user.
+- `create-booking` requires a matching verified row for both `profiles.email` and `profiles.guardian_email`, otherwise it returns 400 "Verify your email and your guardian's email before booking".
+- Production needs a custom SMTP provider in Supabase: the built-in mailer is limited to a handful of emails per hour. Add per-account rate limits on code requests.
+- The lifecycle script must verify its test student's addresses first (or insert the `email_verifications` rows directly with the service role).
 
 ### `cancel-booking(booking_id)`
 Self-service only (student or counselor on that row). Guards: `start_time > now()` (can't cancel something that already happened) and `now() < start_time - 1h` (can't cancel last-minute). Deletes the Calendar event (`sendUpdates: 'all'` notifies everyone), sets `status = 'cancelled'`.
