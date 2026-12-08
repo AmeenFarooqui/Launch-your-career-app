@@ -101,7 +101,7 @@ Triggered when an operator flips `approved` to `false`. This is a **privileged p
 
 Static site (plain HTML/JS + supabase-js, no framework), hosted separately from the Expo app.
 
-- **Sign in with Google** via Supabase Auth, requesting `https://www.googleapis.com/auth/calendar.events`, `access_type: 'offline'`, `prompt: 'consent'` — one login step yields both identity and calendar access. Immediately after the redirect, the page reads the `provider_refresh_token` from the session and posts it to `save-calendar-token`.
+- **Sign in with Google** via Supabase Auth, requesting `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.freebusy` (`calendar.events` alone does not authorize `freebusy.query`), `access_type: 'offline'`, `prompt: 'consent'` — one login step yields both identity and calendar access. Immediately after the redirect, the page reads the `provider_refresh_token` from the session and posts it to `save-calendar-token`.
 - **One-time onboarding form**: name, bio, photo (uploaded to a Supabase Storage bucket — public read, owner-only write), timezone, weekly working hours, and duration checkboxes (`30`/`60`/`90`/`120` min — the form won't submit with none checked).
 - **Reconnect banner**: shown on login if `calendar_connected = false`.
 - **Upcoming sessions list** (date/time/student name/duration) with a **Cancel** button, calling the same `cancel-booking` function students use. This is the entire extent of the portal's "dashboard" — no history, no stats, no reschedule-from-portal. Counselors already see their bookings on their own Google Calendar; this list exists only so a cancellation made here stays in sync with our database, which an edit made directly in Google Calendar would not.

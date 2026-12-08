@@ -21,13 +21,13 @@
 
 ---
 
-### Task 1: Storage bucket for counselor photos, and a scoped read policy so counselors can see their students' names
+### Task 1: Storage bucket for counselor photos, and a function so counselors can see their students' names
 
 **Files:**
 - Create: `supabase/migrations/<timestamp>_counselor_portal.sql`
 
 **Interfaces:**
-- Produces: a public-read, owner-write `counselor-photos` storage bucket; a `profiles` SELECT policy scoped to "a counselor may read the profile of a student they have a booking with."
+- Produces: a public-read, owner-write `counselor-photos` storage bucket; a `counselor_upcoming_sessions()` function that returns only a counselor's own upcoming bookings plus the student name (never the student's email, guardian email or push token).
 
 - [ ] **Step 1: Create the migration file**
 
@@ -38,8 +38,11 @@ npx supabase migration new counselor_portal
 - [ ] **Step 2: Write the migration**
 
 ```sql
-insert into storage.buckets (id, name, public)
-values ('counselor-photos', 'counselor-photos', true)
+-- 2 MB cap and image-only: the bucket is publicly readable, so without
+-- these limits it could be used to host arbitrary large files.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('counselor-photos', 'counselor-photos', true, 2097152,
+        array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
 
 create policy "Anyone can view counselor photos"
@@ -63,19 +66,33 @@ create policy "A counselor can replace their own photo"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
-create policy "Counselors can see the name of students they're booked with"
-  on public.profiles for select
-  to authenticated
-  using (
-    exists (
-      select 1 from public.bookings
-      where bookings.student_id = profiles.id
-        and bookings.counselor_id = auth.uid()
-    )
-  );
+-- profiles never had a name column (the 2026-07-10 schema was not built).
+alter table public.profiles add column if not exists name text;
+
+-- Deliberately NOT a row-level SELECT policy on profiles: RLS is row-level,
+-- so such a policy would hand the counselor the student's whole row
+-- (email, guardian_email, push_token). This function returns only the
+-- columns the portal needs, for the caller's own upcoming sessions.
+create function public.counselor_upcoming_sessions()
+returns table (id uuid, start_time timestamptz, end_time timestamptz, student_name text)
+language sql
+security definer
+set search_path = public
+as $$
+  select b.id, b.start_time, b.end_time, p.name
+  from public.bookings b
+  join public.profiles p on p.id = b.student_id
+  where b.counselor_id = auth.uid()
+    and b.status = 'confirmed'
+    and b.start_time > now()
+  order by b.start_time;
+$$;
+
+revoke execute on function public.counselor_upcoming_sessions() from public, anon;
+grant execute on function public.counselor_upcoming_sessions() to authenticated;
 ```
 
-The upload/replace policies key off the first path segment of the object name (`(storage.foldername(name))[1]`) — the app code in Task 4 uploads to `<counselor_id>/<filename>`, so a counselor can only ever write inside their own folder. The last policy adds to, not replaces, the base backend plan's owner-only `profiles` SELECT policy — Postgres RLS policies for the same command are OR'd together.
+The upload/replace policies key off the first path segment of the object name (`(storage.foldername(name))[1]`) — the app code in Task 4 uploads to `<counselor_id>/<filename>`, so a counselor can only ever write inside their own folder. The function is `security definer` so it can read `profiles` past RLS, but it returns only the name column and filters on `auth.uid()`, so a counselor can never see more than the names of students on their own bookings.
 
 - [ ] **Step 3: Apply it locally**
 
@@ -92,16 +109,16 @@ In the Studio SQL editor (local):
 ```sql
 select id, public from storage.buckets where id = 'counselor-photos';
 select policyname from pg_policies where tablename = 'objects' and policyname like '%counselor%';
-select policyname from pg_policies where tablename = 'profiles' and policyname like '%booked with%';
+select proname from pg_proc where proname = 'counselor_upcoming_sessions';
 ```
 
-Expected: the bucket row shows `public = true`; 3 storage policies; 1 profiles policy.
+Expected: the bucket row shows `public = true`; 3 storage policies; 1 function.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add supabase/migrations/
-git commit -m "feat: add counselor photo storage bucket and student-name read policy"
+git commit -m "feat: add counselor photo storage bucket and student-name function"
 ```
 
 ---
@@ -375,7 +392,9 @@ async function signInWithGoogle() {
   await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      scopes: "https://www.googleapis.com/auth/calendar.events",
+      // calendar.events alone does NOT authorize freebusy.query (used by
+      // get-availability); calendar.freebusy is the narrow scope that does.
+      scopes: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
       queryParams: { access_type: "offline", prompt: "consent" },
       redirectTo: window.location.origin,
     },
@@ -464,7 +483,9 @@ async function signInWithGoogle() {
   await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      scopes: "https://www.googleapis.com/auth/calendar.events",
+      // calendar.events alone does NOT authorize freebusy.query (used by
+      // get-availability); calendar.freebusy is the narrow scope that does.
+      scopes: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
       queryParams: { access_type: "offline", prompt: "consent" },
       redirectTo: window.location.origin,
     },
@@ -646,7 +667,7 @@ git commit -m "feat: add counselor portal onboarding form"
 - Modify: `counselor-portal/app.js`
 
 **Interfaces:**
-- Consumes: `supabase`, `show` (Task 4); the `cancel-booking` Edge Function (backend plan); the `profiles` read policy from Task 1.
+- Consumes: `supabase`, `show` (Task 4); the `cancel-booking` Edge Function (backend plan); the `counselor_upcoming_sessions` function from Task 1.
 - Produces: the completed `renderApp()` — this is the last piece the portal needs.
 
 - [ ] **Step 1: Add the dashboard functions and wire them into `renderApp`**
@@ -655,13 +676,8 @@ Add to `counselor-portal/app.js` (insert `loadUpcomingSessions` above `renderApp
 
 ```js
 async function loadUpcomingSessions(counselorId) {
-  const { data: bookings } = await supabase
-    .from("bookings")
-    .select("id, start_time, end_time, status, profiles:student_id (name)")
-    .eq("counselor_id", counselorId)
-    .eq("status", "confirmed")
-    .gt("start_time", new Date().toISOString())
-    .order("start_time");
+  // The function (Task 1) returns only id/times/student_name for this counselor.
+  const { data: bookings } = await supabase.rpc("counselor_upcoming_sessions");
 
   const list = document.getElementById("sessions-list");
   const empty = document.getElementById("dashboard-empty");
@@ -679,7 +695,7 @@ async function loadUpcomingSessions(counselorId) {
     );
     const li = document.createElement("li");
     const label = document.createElement("span");
-    label.textContent = `${new Date(booking.start_time).toLocaleString()} — ${booking.profiles?.name ?? "Student"} (${durationMinutes} min)`;
+    label.textContent = `${new Date(booking.start_time).toLocaleString()} — ${booking.student_name ?? "Student"} (${durationMinutes} min)`;
     const cancelBtn = document.createElement("button");
     cancelBtn.textContent = "Cancel";
     cancelBtn.addEventListener("click", async () => {
