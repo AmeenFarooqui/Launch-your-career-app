@@ -1,51 +1,46 @@
 // supabase/functions/save-calendar-token/index.ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { corsHeaders } from "../_shared/cors.ts";
+import { getAccessToken, GoogleTokenError } from "../_shared/google-calendar.ts";
+import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
+import { adminClient, requireUser } from "../_shared/auth.ts";
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
-  }
+Deno.serve(safe(async (req) => {
+  const user = await requireUser(req);
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const userClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { Authorization: authHeader } } }
-  );
+  const refresh_token = requireString(await readJson(req), "refresh_token");
 
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
-    return new Response(JSON.stringify({ error: "Not authenticated" }), { status: 401, headers: corsHeaders });
-  }
-  const counselorId = userData.user.id;
-
-  const { refresh_token } = await req.json();
-  if (!refresh_token) {
-    return new Response(JSON.stringify({ error: "refresh_token is required" }), { status: 400, headers: corsHeaders });
+  // Prove the token works with our OAuth client before storing it. A random string, or a token
+  // from another OAuth client, fails here. Approval stays manual, so a junk counselors row is harmless.
+  try {
+    await getAccessToken(refresh_token);
+  } catch (error) {
+    if (error instanceof GoogleTokenError) throw new HttpError(400, "That Google token is not valid");
+    throw error;
   }
 
-  const adminClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-  );
+  const admin = adminClient();
 
-  const { error: counselorError } = await adminClient
+  const { error: counselorError } = await admin
     .from("counselors")
-    .upsert({ id: counselorId, calendar_connected: true }, { onConflict: "id" });
+    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
   if (counselorError) {
-    return new Response(JSON.stringify({ error: counselorError.message }), { status: 500, headers: corsHeaders });
+    console.error("counselors upsert failed:", counselorError);
+    throw new HttpError(500, "Failed to save calendar connection");
   }
 
-  const { error: tokenError } = await adminClient
+  const { error: tokenError } = await admin
     .from("counselor_tokens")
-    .upsert({ counselor_id: counselorId, refresh_token }, { onConflict: "counselor_id" });
+    .upsert({ counselor_id: user.id, refresh_token }, { onConflict: "counselor_id" });
   if (tokenError) {
-    return new Response(JSON.stringify({ error: tokenError.message }), { status: 500, headers: corsHeaders });
+    console.error("counselor_tokens upsert failed:", tokenError);
+    throw new HttpError(500, "Failed to save calendar connection");
   }
 
-  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
-});
+  // Flip the flag last so a failed token write never leaves a counselor "connected" without credentials.
+  const { error: flagError } = await admin.from("counselors").update({ calendar_connected: true }).eq("id", user.id);
+  if (flagError) {
+    console.error("calendar_connected update failed:", flagError);
+    throw new HttpError(500, "Failed to save calendar connection");
+  }
+
+  return json({ ok: true });
+}));

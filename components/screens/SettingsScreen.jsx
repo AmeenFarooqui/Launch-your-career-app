@@ -1,27 +1,11 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Switch, Alert } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Switch } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import PressableScale from "../PressableScale";
 import Screen from "../Screen";
 import { FadeInUp } from "../motion";
 import { COLORS, RADIUS, FONTS, TYPE, clay } from "../../constants/theme";
-
-function confirmDelete() {
-  Alert.alert(
-    "Delete Account",
-    "This permanently erases your points, streak, and badges. There's no undo.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        // ponytail: no backend yet — deleting just ends the session
-        onPress: () => router.replace("/(auth)/start"),
-      },
-    ]
-  );
-}
 
 export default function SettingsScreen() {
   const [reminders, setReminders] = useState(true);
@@ -96,10 +80,8 @@ export default function SettingsScreen() {
             <Text style={styles.logoutText}>Log Out</Text>
           </PressableScale>
 
-          <PressableScale style={styles.deleteButton} onPress={confirmDelete}>
-            <Text style={styles.deleteText}>Delete Account</Text>
-          </PressableScale>
-
+          {/* Delete Account is intentionally absent until it really deletes the account
+              (cancel bookings, remove the Supabase user, clear the local session). */}
           <Text style={styles.version}>Launch Your Career v1.0.0</Text>
         </FadeInUp>
       </ScrollView>
@@ -192,22 +174,10 @@ const styles = StyleSheet.create({
     fontSize: TYPE.h2,
   },
 
-  deleteButton: {
-    alignItems: "center",
-    paddingVertical: 18,
-  },
-
-  deleteText: {
-    color: COLORS.lavender,
-    fontWeight: "700",
-    fontSize: TYPE.caption,
-    textDecorationLine: "underline",
-  },
-
   version: {
     textAlign: "center",
     color: COLORS.lavender,
     fontSize: TYPE.caption,
-    marginTop: 6,
+    marginTop: 18,
   },
 });

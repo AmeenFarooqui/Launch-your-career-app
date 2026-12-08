@@ -1,108 +1,83 @@
 // supabase/functions/reschedule-booking/index.ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getAccessToken, patchCalendarEvent } from "../_shared/google-calendar.ts";
 import {
   isDurationOfferedByCounselor,
   isFarEnoughInAdvance,
   canCancelOrReschedule,
 } from "../_shared/booking-rules.ts";
-import { corsHeaders } from "../_shared/cors.ts";
+import { HttpError, json, readJson, requireInt, requireIso, requireString, safe } from "../_shared/http.ts";
+import { adminClient, requireUser } from "../_shared/auth.ts";
+import { requireOpenSlot } from "../_shared/slot-check.ts";
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: corsHeaders });
-  }
+Deno.serve(safe(async (req) => {
+  const user = await requireUser(req);
+  const studentId = user.id;
 
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const userClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { Authorization: authHeader } } }
-  );
-  const { data: userData, error: userError } = await userClient.auth.getUser();
-  if (userError || !userData.user) {
-    return new Response(JSON.stringify({ error: "Not authenticated" }), { status: 401, headers: corsHeaders });
-  }
-  const studentId = userData.user.id;
+  const body = await readJson(req);
+  const booking_id = requireString(body, "booking_id");
+  const new_start_time = requireIso(body, "new_start_time");
+  const new_duration_minutes = requireInt(body, "new_duration_minutes");
 
-  const { booking_id, new_start_time, new_duration_minutes } = await req.json();
-  if (!booking_id || !new_start_time || !new_duration_minutes) {
-    return new Response(
-      JSON.stringify({ error: "booking_id, new_start_time, and new_duration_minutes are required" }),
-      { status: 400, headers: corsHeaders }
-    );
-  }
+  const admin = adminClient();
 
-  const adminClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-  );
-
-  const { data: booking, error: bookingError } = await adminClient
+  const { data: booking, error: bookingError } = await admin
     .from("bookings")
-    .select("student_id, counselor_id, start_time, status, google_event_id")
+    .select("student_id, counselor_id, start_time, end_time, status, google_event_id")
     .eq("id", booking_id)
     .single();
   if (bookingError || !booking || booking.student_id !== studentId) {
-    return new Response(JSON.stringify({ error: "Booking not found" }), { status: 404, headers: corsHeaders });
+    throw new HttpError(404, "Booking not found");
   }
-  if (booking.status !== "confirmed") {
-    return new Response(JSON.stringify({ error: "Booking is cancelled" }), { status: 400, headers: corsHeaders });
-  }
+  if (booking.status !== "confirmed") throw new HttpError(400, "Booking is cancelled");
   if (!canCancelOrReschedule(booking.start_time)) {
-    return new Response(
-      JSON.stringify({ error: "Too late to reschedule — must be more than 1 hour before the current start time" }),
-      { status: 400, headers: corsHeaders }
-    );
+    throw new HttpError(400, "Too late to reschedule: must be more than 1 hour before the current start time");
   }
   if (!isFarEnoughInAdvance(new_start_time)) {
-    return new Response(JSON.stringify({ error: "New time must be at least 2 hours from now" }), { status: 400, headers: corsHeaders });
+    throw new HttpError(400, "New time must be at least 2 hours from now");
   }
 
-  const { data: counselor, error: counselorError } = await adminClient
+  const { data: counselor, error: counselorError } = await admin
     .from("counselors")
-    .select("allowed_durations")
+    .select("allowed_durations, approved, calendar_connected, timezone, working_hours")
     .eq("id", booking.counselor_id)
     .single();
-  if (counselorError || !isDurationOfferedByCounselor(new_duration_minutes, counselor.allowed_durations)) {
-    return new Response(
-      JSON.stringify({ error: "This counselor does not offer that duration" }),
-      { status: 400, headers: corsHeaders }
-    );
+  if (counselorError || !counselor) throw new HttpError(404, "Counselor is not bookable");
+  if (!isDurationOfferedByCounselor(new_duration_minutes, counselor.allowed_durations)) {
+    throw new HttpError(400, "This counselor does not offer that duration");
   }
 
-  const newEndTime = new Date(
-    new Date(new_start_time).getTime() + new_duration_minutes * 60 * 1000
-  ).toISOString();
+  // Look up the token before touching the DB so a missing row cannot report failure after a commit.
+  const { data: tokenRow, error: tokenRowError } = await admin
+    .from("counselor_tokens")
+    .select("refresh_token")
+    .eq("counselor_id", booking.counselor_id)
+    .single();
+  if (tokenRowError || !tokenRow || !counselor.approved || !counselor.calendar_connected) {
+    throw new HttpError(404, "Counselor is not bookable");
+  }
+
+  const accessToken = await getAccessToken(tokenRow.refresh_token);
+  await requireOpenSlot(accessToken, counselor, new_start_time, new_duration_minutes, {
+    start: booking.start_time,
+    end: booking.end_time,
+  });
+
+  const newEndTime = new Date(new Date(new_start_time).getTime() + new_duration_minutes * 60 * 1000).toISOString();
 
   // The DB update runs first so the exclusion constraint is the one true
-  // arbiter of overlap — if it fails, Google Calendar was never touched.
-  const { error: updateError } = await adminClient
+  // arbiter of overlap: if it fails, Google Calendar was never touched.
+  const { error: updateError } = await admin
     .from("bookings")
     .update({ start_time: new_start_time, end_time: newEndTime })
     .eq("id", booking_id);
   if (updateError) {
     console.error("bookings update failed:", updateError);
-    return new Response(JSON.stringify({ error: "Slot no longer available" }), { status: 409, headers: corsHeaders });
+    throw new HttpError(409, "Slot no longer available");
   }
 
-  const { data: tokenRow, error: tokenRowError } = await adminClient
-    .from("counselor_tokens")
-    .select("refresh_token")
-    .eq("counselor_id", booking.counselor_id)
-    .single();
-  if (tokenRowError || !tokenRow) {
-    return new Response(JSON.stringify({ error: "Counselor is not bookable" }), { status: 404, headers: corsHeaders });
-  }
-
-  // The DB update (source of truth) already committed by this point — a
-  // Calendar-side failure below must not report the reschedule as failed to
-  // the student; it becomes a background sync concern instead.
+  // The DB update (source of truth) already committed: a Calendar-side failure
+  // must not report the reschedule as failed to the student.
   try {
-    const accessToken = await getAccessToken(tokenRow.refresh_token);
     await patchCalendarEvent(accessToken, "primary", booking.google_event_id, {
       start: { dateTime: new_start_time },
       end: { dateTime: newEndTime },
@@ -111,5 +86,5 @@ Deno.serve(async (req) => {
     console.error(`Failed to patch calendar event for booking ${booking_id}:`, error);
   }
 
-  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
-});
+  return json({ ok: true });
+}));

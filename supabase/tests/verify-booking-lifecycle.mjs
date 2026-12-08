@@ -37,7 +37,11 @@ const conflicting = await call("create-booking", { counselor_id: counselorId, st
 if (conflicting.status !== 409) throw new Error(`Expected 409 on double-book, got ${conflicting.status}`);
 console.log("PASS: overlapping booking rejected");
 
-const newSlot = availability.body.slots[5]; // a different open slot
+// create/reschedule re-check the counselor's calendar, so ask for fresh 60-minute slots
+// (the counselor must offer 60) and take the last one, far from the booking made above.
+const availability60 = await call("get-availability", { counselor_id: counselorId, duration_minutes: 60 }, token);
+const newSlot = availability60.body.slots.at(-1);
+if (!newSlot) throw new Error("No open 60-minute slots returned");
 const reschedule = await call(
   "reschedule-booking",
   { booking_id: first.body.booking.id, new_start_time: newSlot, new_duration_minutes: 60 },
