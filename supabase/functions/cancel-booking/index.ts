@@ -13,7 +13,7 @@ Deno.serve(safe(async (req) => {
 
   const { data: booking, error: bookingError } = await admin
     .from("bookings")
-    .select("student_id, counselor_id, start_time, status, google_event_id")
+    .select("student_id, counselor_id, start_time, end_time, status, google_event_id")
     .eq("id", booking_id)
     .single();
   if (bookingError || !booking) throw new HttpError(404, "Booking not found");
@@ -25,27 +25,35 @@ Deno.serve(safe(async (req) => {
     throw new HttpError(400, "Too late to cancel: must be more than 1 hour before start");
   }
 
-  const { data: tokenRow } = await admin
-    .from("counselor_tokens")
-    .select("refresh_token")
-    .eq("counselor_id", booking.counselor_id)
-    .single();
-  if (tokenRow) {
-    // A dead/revoked Google token must not trap the cancel forever: the DB
-    // update below is the authoritative state change.
-    try {
-      const accessToken = await getAccessToken(tokenRow.refresh_token);
-      await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
-    } catch (error) {
-      console.error(`Failed to delete calendar event for booking ${booking_id}:`, error);
-    }
-  }
-
-  const { error: updateError } = await admin.from("bookings").update({ status: "cancelled" }).eq("id", booking_id);
+  // The database change comes first and is the source of truth. It is marked pending, so if the
+  // Google call below fails the sync worker retries the deletion instead of it being lost.
+  const { data: cancelled, error: updateError } = await admin
+    .from("bookings")
+    .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_error: null })
+    .eq("id", booking_id)
+    .eq("status", "confirmed")
+    .select("id");
   if (updateError) {
-    console.error("Failed to mark booking cancelled after calendar deletion:", updateError);
+    console.error("Failed to mark booking cancelled:", updateError);
     throw new HttpError(500, "Failed to cancel booking");
   }
+  if (!cancelled?.length) throw new HttpError(400, "Booking is already cancelled");
 
-  return json({ ok: true });
+  let syncStatus = "pending";
+  try {
+    const { data: tokenRow } = await admin
+      .from("counselor_tokens")
+      .select("refresh_token")
+      .eq("counselor_id", booking.counselor_id)
+      .single();
+    if (!tokenRow) throw new Error("Counselor has no calendar token");
+    const accessToken = await getAccessToken(tokenRow.refresh_token);
+    await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
+    await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled" });
+    syncStatus = "synced";
+  } catch (error) {
+    console.error(`Failed to delete calendar event for booking ${booking_id}; the sync worker will retry:`, error);
+  }
+
+  return json({ ok: true, sync_status: syncStatus });
 }));

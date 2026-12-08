@@ -1,16 +1,11 @@
 // supabase/functions/deactivate-counselor/index.ts
 // Called by the counselors_deactivated database webhook (see migrations) or by an operator.
-import { timingSafeEqual } from "node:crypto";
 import { getAccessToken, deleteCalendarEvent } from "../_shared/google-calendar.ts";
 import { HttpError, json, readJson, safe } from "../_shared/http.ts";
-import { adminClient } from "../_shared/auth.ts";
+import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
 Deno.serve(safe(async (req) => {
-  const given = new TextEncoder().encode(req.headers.get("Authorization") ?? "");
-  const expected = new TextEncoder().encode(`Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-    throw new HttpError(403, "Not authorized");
-  }
+  requireServiceRole(req);
 
   // Accept {counselor_id} from an operator, or a database webhook payload {record: {id}}.
   const body = await readJson(req);
@@ -34,7 +29,7 @@ Deno.serve(safe(async (req) => {
 
   const { data: bookings, error: bookingsError } = await admin
     .from("bookings")
-    .select("id, google_event_id")
+    .select("id, google_event_id, start_time, end_time")
     .eq("counselor_id", counselor_id)
     .eq("status", "confirmed")
     .gt("start_time", new Date().toISOString());
@@ -52,20 +47,31 @@ Deno.serve(safe(async (req) => {
   const manualFollowUp: string[] = [];
 
   for (const booking of bookings ?? []) {
+    // Cancel in the database first and mark it pending; the sync worker retries the calendar side.
+    const { error: cancelError } = await admin
+      .from("bookings")
+      .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_error: null })
+      .eq("id", booking.id);
+    if (cancelError) {
+      console.error(`Failed to mark booking ${booking.id} cancelled:`, cancelError);
+      manualFollowUp.push(booking.id);
+      continue;
+    }
+
     let calendarDeleted = false;
     if (tokenRow) {
       try {
         const accessToken = await getAccessToken(tokenRow.refresh_token);
         await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
+        await admin.rpc("mark_booking_synced", { p_booking: booking.id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled" });
         calendarDeleted = true;
       } catch (error) {
         console.error(`Failed to delete calendar event for booking ${booking.id}:`, error);
       }
     }
-    const { error: cancelError } = await admin.from("bookings").update({ status: "cancelled" }).eq("id", booking.id);
-    if (cancelError) console.error(`Failed to mark booking ${booking.id} cancelled:`, cancelError);
-    // Either the calendar cleanup or the DB update failed: the operator must follow up personally.
-    if (!calendarDeleted || cancelError) manualFollowUp.push(booking.id);
+    // If the counselor's Google token is dead the worker cannot delete the event either, so the
+    // operator has to contact the student and guardian personally.
+    if (!calendarDeleted) manualFollowUp.push(booking.id);
   }
 
   return json({ cancelled: (bookings ?? []).length, manualFollowUp });

@@ -68,6 +68,11 @@ Called by the portal immediately after the Google OAuth redirect completes (the 
 
 Note on the guardian attendee: because they're a real Calendar attendee (not a stripped-down notice), they receive the same Meet link and could join the live call. This is intentional — for this app's minor-safety context, standing parental access to observe is the desired behavior, not an accidental leak.
 
+### Booking safety and calendar sync (implemented 2026-12-08)
+- **Atomic reservation.** `create-booking` calls the database function `reserve_booking`, which takes a per-student lock and a share lock on the counselor row, then checks the counselor is approved and connected, checks the student has fewer than 3 upcoming confirmed bookings, and inserts. Simultaneous requests cannot exceed the cap, and a deactivation waits for any in-flight booking (so its sweep sees it), while a booking that starts after a deactivation is refused. `reschedule-booking` uses `reschedule_booking_row` with the same counselor lock.
+- **15-minute gap in the database.** The exclusion constraint reserves each booking plus 15 minutes after it, so two bookings can never be closer than 15 minutes even when requested at the same instant.
+- **Durable Google sync.** A booking is the source of truth. Every change that Google must hear about marks the booking `sync_status = 'pending'` in the same statement. The `sync-calendar` worker claims due rows (exponential backoff, stops after 10 attempts and records `sync_error`), reads the current booking row, and makes Google match it (delete if cancelled; patch only if the times differ; fill in a Meet link that was not ready). It marks a booking synced only if the booking has not changed again meanwhile, so an old retry can never overwrite a newer change. Reschedule and cancel responses include `sync_status` so the app can show that an invite is still catching up.
+
 ### Email verification (required before a first booking)
 **Why:** accounts are anonymous and free, and `create-booking` makes the counselor's Google account email both addresses. Without proof of ownership, anyone could use a counselor's account to send invites to arbitrary people, including a minor's contact details. Both the student's and the guardian's address must be verified.
 

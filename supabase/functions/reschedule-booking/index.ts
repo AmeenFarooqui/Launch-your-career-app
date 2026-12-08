@@ -78,16 +78,20 @@ Deno.serve(safe(async (req) => {
     throw mapBookingDbError(updateError);
   }
 
-  // The DB update (source of truth) already committed: a Calendar-side failure
-  // must not report the reschedule as failed to the student.
+  // The DB update (source of truth) already committed and left the booking marked pending. If the
+  // Calendar call fails the booking stays pending and the sync worker retries with the latest times,
+  // so the student is told the reschedule worked but that the invite is still catching up.
+  let syncStatus = "pending";
   try {
     await patchCalendarEvent(accessToken, "primary", booking.google_event_id, {
       start: { dateTime: new_start_time },
       end: { dateTime: newEndTime },
     });
+    await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
+    syncStatus = "synced";
   } catch (error) {
-    console.error(`Failed to patch calendar event for booking ${booking_id}:`, error);
+    console.error(`Failed to patch calendar event for booking ${booking_id}; the sync worker will retry:`, error);
   }
 
-  return json({ ok: true });
+  return json({ ok: true, sync_status: syncStatus });
 }));

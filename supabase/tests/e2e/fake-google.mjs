@@ -61,6 +61,8 @@ export function startFakeGoogle(port = 54399) {
       }
       const ev = events.get(id);
       if (!ev) return send(res, 404, { error: "not found" });
+      // Google finishes creating the Meet link some time after the event exists.
+      if (!ev.hangoutLink && !fail.conference && req.method !== "DELETE") ev.hangoutLink = `https://meet.example/${ev.id}`;
       if (req.method === "GET") return send(res, 200, ev);
       if (req.method === "PATCH") {
         if (fail.patch) return send(res, 500, { error: "boom" });

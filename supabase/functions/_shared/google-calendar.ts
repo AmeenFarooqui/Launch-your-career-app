@@ -82,6 +82,23 @@ export async function createCalendarEvent(
   return data;
 }
 
+export async function getCalendarEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  fetchImpl: typeof fetch = fetch
+) {
+  const response = await fetchImpl(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(`Calendar event read failed: ${JSON.stringify(data)}`);
+  }
+  return data;
+}
+
 export async function patchCalendarEvent(
   accessToken: string,
   calendarId: string,

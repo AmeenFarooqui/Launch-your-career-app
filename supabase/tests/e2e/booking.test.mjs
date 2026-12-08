@@ -173,6 +173,66 @@ try {
     eq(new Date(ev.start.dateTime).toISOString(), target, "calendar start");
   });
 
+  const syncWorker = (token = env.SERVICE_ROLE_KEY) => call("sync-calendar", {}, token);
+  const rowOf = async (id) => (await admin.from("bookings").select("*").eq("id", id).single()).data;
+  const eventOf = async (eventId) => (await gstate()).events.find((e) => e.id === eventId);
+
+  await test("the sync worker refuses callers that are not the service role", async () => {
+    eq((await syncWorker(TOKEN)).status, 403, "student");
+  });
+
+  await test("a Google failure on reschedule still moves the booking; the worker later applies the LATEST time", async () => {
+    const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
+    const first = r60.body.slots.at(-4);
+    const latest = r60.body.slots.at(-6);
+    await gpost("/__fail", { patch: true });
+    const a = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: first, new_duration_minutes: 60 }, TOKEN);
+    eq(a.status, 200, `first reschedule (${JSON.stringify(a.body)})`);
+    eq(a.body.sync_status, "pending", "reported as pending, not silently fine");
+    const b = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: latest, new_duration_minutes: 60 }, TOKEN);
+    eq(b.status, 200, `second reschedule (${JSON.stringify(b.body)})`);
+    const row = await rowOf(made[0].id);
+    eq(new Date(row.start_time).toISOString(), latest, "database already has the newest time");
+    eq(row.sync_status, "pending", "row pending");
+    ok(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString() !== latest, "calendar still old while Google is down");
+    await gpost("/__fail", { patch: false });
+    const w = await syncWorker();
+    eq(w.status, 200, `worker (${JSON.stringify(w.body)})`);
+    ok(w.body.synced >= 1, "worker synced the booking");
+    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), latest, "calendar now has the newest time");
+    eq((await rowOf(made[0].id)).sync_status, "synced", "row synced");
+  });
+
+  await test("cancelling while Google is down cancels in the database at once; the worker removes the event later", async () => {
+    const victim = made[1];
+    await gpost("/__fail", { delete: true });
+    const r = await call("cancel-booking", { booking_id: victim.id }, TOKEN);
+    eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
+    eq(r.body.sync_status, "pending", "reported as pending");
+    const row = await rowOf(victim.id);
+    eq(row.status, "cancelled", "row cancelled");
+    eq(row.sync_status, "pending", "row pending");
+    ok(!(await eventOf(victim.google_event_id)).deleted, "event still there while Google is down");
+    await gpost("/__fail", { delete: false });
+    ok((await syncWorker()).body.synced >= 1, "worker synced");
+    ok((await eventOf(victim.google_event_id)).deleted, "event deleted by the worker");
+    eq((await rowOf(victim.id)).sync_status, "synced", "row synced");
+  });
+
+  await test("a booking made before Google finished the Meet link gets the link from the worker", async () => {
+    await gpost("/__fail", { conference: true });
+    const day = pickOnDistinctDays(slots30, 4)[3];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
+    eq(r.body.booking.meet_link, null, "no link yet");
+    eq((await rowOf(r.body.booking.id)).sync_status, "pending", "row pending");
+    await gpost("/__fail", { conference: false });
+    ok((await syncWorker()).body.synced >= 1, "worker synced");
+    const row = await rowOf(r.body.booking.id);
+    ok(row.meet_link?.startsWith("https://meet.example/"), "link stored");
+    eq(row.sync_status, "synced", "row synced");
+  });
+
   await test("a Google failure while reading the calendar offers nothing and books nothing", async () => {
     await gpost("/__fail", { freebusy: true });
     const before = (await bookings()).length;
@@ -184,9 +244,11 @@ try {
   });
 
   await test("deactivate-counselor cancels upcoming bookings and blocks new ones", async () => {
+    const activeBefore = (await bookings()).filter((b) => b.status === "confirmed" && new Date(b.start_time) > new Date()).length;
     const r = await call("deactivate-counselor", { counselor_id: COUNSELOR }, env.SERVICE_ROLE_KEY);
     eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
-    eq(r.body.cancelled, 2, "cancelled count");
+    eq(r.body.cancelled, activeBefore, "cancelled count");
+    ok(activeBefore >= 2, "there were bookings to cancel");
     ok((await bookings()).every((b) => b.status === "cancelled"), "all bookings cancelled");
     const g = await gstate();
     ok(g.events.every((e) => e.deleted), "all calendar events deleted");
