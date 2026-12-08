@@ -132,17 +132,10 @@ test("Settings' Log Out button navigates back to the Start Page", async () => {
   expect(screen).toHavePathname("/start");
 });
 
-test("confirming Delete Account returns to the Start Page", async () => {
-  const alertSpy = jest.spyOn(Alert, "alert");
+test("Settings does not offer Delete Account until deletion really works", async () => {
   renderRouter("./app", { initialUrl: "/settings" });
 
-  fireEvent.press(screen.getByText("Delete Account"));
-
-  const buttons = alertSpy.mock.calls[0][2];
-  act(() => buttons.find((b) => b.text === "Delete").onPress());
-
-  expect(screen).toHavePathname("/start");
-  alertSpy.mockRestore();
+  expect(screen.queryByText("Delete Account")).toBeNull();
 });
 
 test("View Full Leaderboard expands the rankings", async () => {
