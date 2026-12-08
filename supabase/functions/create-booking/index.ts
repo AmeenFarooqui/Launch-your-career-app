@@ -4,6 +4,7 @@ import { isDurationOfferedByCounselor, isFarEnoughInAdvance } from "../_shared/b
 import { HttpError, json, readJson, requireInt, requireIso, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
 import { requireOpenSlot } from "../_shared/slot-check.ts";
+import { mapBookingDbError } from "../_shared/booking-errors.ts";
 
 const MAX_ACTIVE_BOOKINGS = 3;
 
@@ -27,6 +28,8 @@ Deno.serve(safe(async (req) => {
     throw new HttpError(400, "Add your email and a guardian email before booking");
   }
 
+  // Early, friendly check so we do not send an invite just to roll it back. The authoritative
+  // check is inside reserve_booking, which holds up under simultaneous requests.
   const { count: activeCount } = await admin
     .from("bookings")
     .select("id", { count: "exact", head: true })
@@ -74,28 +77,24 @@ Deno.serve(safe(async (req) => {
   });
   const meetLink = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri;
 
-  const { data: booking, error: bookingError } = await admin
-    .from("bookings")
-    .insert({
-      student_id: studentId,
-      counselor_id,
-      start_time,
-      end_time: endTime,
-      meet_link: meetLink,
-      google_event_id: event.id,
-      status: "confirmed",
-    })
-    .select()
-    .single();
+  // One transaction checks the 3-session cap and the counselor's approval, then inserts.
+  const { data: booking, error: bookingError } = await admin.rpc("reserve_booking", {
+    p_student: studentId,
+    p_counselor: counselor_id,
+    p_start: start_time,
+    p_end: endTime,
+    p_meet_link: meetLink ?? null,
+    p_event_id: event.id,
+  });
 
   if (bookingError) {
-    // Lost a race to a concurrent booking on an overlapping slot: undo the
+    // Lost a race (overlap, cap, or the counselor was just deactivated): undo the
     // calendar event so the counselor's calendar doesn't show a phantom session.
-    console.error("bookings insert failed:", bookingError);
+    console.error("reserve_booking failed:", bookingError);
     await deleteCalendarEvent(accessToken, "primary", event.id).catch((err) =>
       console.error("Failed to roll back calendar event after booking insert failure:", err)
     );
-    throw new HttpError(409, "Slot no longer available");
+    throw mapBookingDbError(bookingError);
   }
 
   if (profile.push_token) {

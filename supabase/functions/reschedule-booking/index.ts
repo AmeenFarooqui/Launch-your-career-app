@@ -8,6 +8,7 @@ import {
 import { HttpError, json, readJson, requireInt, requireIso, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
 import { requireOpenSlot } from "../_shared/slot-check.ts";
+import { mapBookingDbError } from "../_shared/booking-errors.ts";
 
 Deno.serve(safe(async (req) => {
   const user = await requireUser(req);
@@ -66,13 +67,15 @@ Deno.serve(safe(async (req) => {
 
   // The DB update runs first so the exclusion constraint is the one true
   // arbiter of overlap: if it fails, Google Calendar was never touched.
-  const { error: updateError } = await admin
-    .from("bookings")
-    .update({ start_time: new_start_time, end_time: newEndTime })
-    .eq("id", booking_id);
+  const { error: updateError } = await admin.rpc("reschedule_booking_row", {
+    p_booking: booking_id,
+    p_student: studentId,
+    p_start: new_start_time,
+    p_end: newEndTime,
+  });
   if (updateError) {
-    console.error("bookings update failed:", updateError);
-    throw new HttpError(409, "Slot no longer available");
+    console.error("reschedule_booking_row failed:", updateError);
+    throw mapBookingDbError(updateError);
   }
 
   // The DB update (source of truth) already committed: a Calendar-side failure
