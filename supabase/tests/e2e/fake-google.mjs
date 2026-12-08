@@ -1,0 +1,95 @@
+// A tiny fake of the parts of Google the Edge Functions call: OAuth token refresh, freeBusy,
+// and Calendar event create / get / patch / delete. Used only by the local end-to-end tests.
+//   GET  /__state            -> everything recorded so far
+//   POST /__reset            -> clear events, busy blocks and failure switches
+//   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false}
+import http from "node:http";
+
+export function startFakeGoogle(port = 54399) {
+  let events, busy, fail, counter;
+  const reset = () => {
+    events = new Map();
+    busy = [];
+    fail = {};
+    counter = 0;
+  };
+  reset();
+
+  const send = (res, status, body) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+  const readBody = (req) =>
+    new Promise((resolve) => {
+      let s = "";
+      req.on("data", (d) => (s += d));
+      req.on("end", () => resolve(s));
+    });
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+    const raw = await readBody(req);
+    const ctype = req.headers["content-type"] ?? "";
+    const body = !raw ? {} : ctype.includes("json") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+    const path = url.pathname;
+
+    if (path === "/__state") return send(res, 200, { events: [...events.values()], busy, fail });
+    if (path === "/__reset") return reset(), send(res, 200, {});
+    if (path === "/__busy") return (busy = body.busy), send(res, 200, {});
+    if (path === "/__fail") return Object.assign(fail, body), send(res, 200, {});
+
+    if (path === "/token") {
+      if (body.refresh_token === "dead") return send(res, 400, { error: "invalid_grant" });
+      return send(res, 200, { access_token: "stub-access", expires_in: 3600 });
+    }
+    if (path === "/calendar/v3/freeBusy") {
+      if (fail.freebusy) return send(res, 200, { calendars: { primary: { errors: [{ reason: "notFound" }], busy: [] } } });
+      const own = [...events.values()].filter((e) => !e.deleted).map((e) => ({ start: e.start.dateTime, end: e.end.dateTime }));
+      return send(res, 200, { calendars: { primary: { busy: [...busy, ...own] } } });
+    }
+
+    const m = path.match(/^\/calendar\/v3\/calendars\/primary\/events(?:\/([^/]+))?$/);
+    if (m) {
+      const id = m[1];
+      if (req.method === "POST") {
+        if (fail.create) return send(res, 500, { error: "boom" });
+        const ev = { ...body, id: `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };
+        if (!fail.conference) ev.hangoutLink = `https://meet.example/${ev.id}`;
+        events.set(ev.id, ev);
+        return send(res, 200, ev);
+      }
+      const ev = events.get(id);
+      if (!ev) return send(res, 404, { error: "not found" });
+      if (req.method === "GET") return send(res, 200, ev);
+      if (req.method === "PATCH") {
+        if (fail.patch) return send(res, 500, { error: "boom" });
+        Object.assign(ev, body);
+        ev.patched = (ev.patched ?? 0) + 1;
+        return send(res, 200, ev);
+      }
+      if (req.method === "DELETE") {
+        if (fail.delete) return send(res, 500, { error: "boom" });
+        ev.deleted = true;
+        res.writeHead(204);
+        return res.end();
+      }
+    }
+    send(res, 404, { error: `unhandled ${req.method} ${path}` });
+  });
+
+  return new Promise((resolve) =>
+    server.listen(port, "0.0.0.0", () =>
+      resolve({
+        close: () => server.close(),
+        state: () => ({ events: [...events.values()], busy, fail }),
+      }),
+    ),
+  );
+}
+
+// Run directly: `node supabase/tests/e2e/fake-google.mjs`
+if (import.meta.url === `file:///${process.argv[1].replaceAll("\\", "/")}`) {
+  await startFakeGoogle();
+  console.log("fake Google listening on :54399");
+}

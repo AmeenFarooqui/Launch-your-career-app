@@ -1,5 +1,7 @@
-const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
+// The env overrides exist only so the local end-to-end tests can point at a fake Google server.
+// Never set them in a deployed project.
+const GOOGLE_TOKEN_URL = Deno.env.get("GOOGLE_TOKEN_URL") ?? "https://oauth2.googleapis.com/token";
+const CALENDAR_API = Deno.env.get("GOOGLE_CALENDAR_API") ?? "https://www.googleapis.com/calendar/v3";
 
 export class GoogleTokenError extends Error {
   constructor(message: string) {
