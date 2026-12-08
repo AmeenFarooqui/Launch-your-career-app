@@ -19,6 +19,25 @@ Deno.test("zonedTimeToUtc - local time after spring-forward uses the new offset"
   assertEquals(new Date(utcMs).toISOString(), "2026-03-08T08:30:00.000Z");
 });
 
+Deno.test("computeOpenSlots - a skipped local opening time shifts forward instead of opening early", () => {
+  // 2027-03-14: clocks jump 02:00 -> 03:00 in Chicago, so 02:00-04:00 is really 03:00-04:00 CDT.
+  const slots = computeOpenSlots({
+    busy: [],
+    workingHours: { sun: [["02:00", "04:00"]] },
+    timezone: "America/Chicago",
+    durationMinutes: 30,
+    from: new Date("2027-03-14T06:30:00Z"),
+    days: 1,
+  });
+  assertEquals(slots, ["2027-03-14T08:00:00.000Z", "2027-03-14T08:30:00.000Z"]);
+});
+
+Deno.test("zonedTimeToUtc - an ambiguous fall-back time takes the first occurrence", () => {
+  // 2026-11-01 01:30 happens twice in Chicago; the first is CDT (UTC-5) = 06:30Z.
+  const utcMs = zonedTimeToUtc(new Date("2026-11-01T12:00:00Z"), "01:30", "America/Chicago");
+  assertEquals(new Date(utcMs).toISOString(), "2026-11-01T06:30:00.000Z");
+});
+
 Deno.test("computeOpenSlots - excludes a slot that overlaps a busy block or its 15 minute buffer", () => {
   const from = new Date("2026-09-02T12:00:00Z");
   const slots = computeOpenSlots({

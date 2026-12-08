@@ -422,11 +422,15 @@ async function renderApp() {
 
 document.getElementById("google-signin-btn").addEventListener("click", signInWithGoogle);
 
-supabase.auth.onAuthStateChange(async (event, session) => {
-  if (event === "SIGNED_IN" && session?.provider_refresh_token) {
-    await saveCalendarToken(session.provider_refresh_token);
-  }
-  await renderApp();
+// Keep this callback synchronous: awaiting Supabase calls inside it can deadlock the auth client,
+// so the real work is deferred to the next tick.
+supabase.auth.onAuthStateChange((event, session) => {
+  setTimeout(async () => {
+    if (event === "SIGNED_IN" && session?.provider_refresh_token) {
+      await saveCalendarToken(session.provider_refresh_token);
+    }
+    await renderApp();
+  }, 0);
 });
 
 renderApp();
@@ -636,11 +640,15 @@ async function renderApp() {
 
 document.getElementById("google-signin-btn").addEventListener("click", signInWithGoogle);
 
-supabase.auth.onAuthStateChange(async (event, session) => {
-  if (event === "SIGNED_IN" && session?.provider_refresh_token) {
-    await saveCalendarToken(session.provider_refresh_token);
-  }
-  await renderApp();
+// Keep this callback synchronous: awaiting Supabase calls inside it can deadlock the auth client,
+// so the real work is deferred to the next tick.
+supabase.auth.onAuthStateChange((event, session) => {
+  setTimeout(async () => {
+    if (event === "SIGNED_IN" && session?.provider_refresh_token) {
+      await saveCalendarToken(session.provider_refresh_token);
+    }
+    await renderApp();
+  }, 0);
 });
 
 renderApp();

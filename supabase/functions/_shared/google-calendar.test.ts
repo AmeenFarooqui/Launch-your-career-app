@@ -33,6 +33,21 @@ Deno.test("freeBusyQuery - returns the busy blocks for the requested calendar", 
   assertEquals(busy, [{ start: "2026-09-02T15:00:00Z", end: "2026-09-02T15:30:00Z" }]);
 });
 
+Deno.test("freeBusyQuery - throws when Google reports a per-calendar error with HTTP 200", async () => {
+  await assertRejects(() =>
+    freeBusyQuery(
+      "tok", "primary", "2026-09-02T00:00:00Z", "2026-09-03T00:00:00Z",
+      fakeFetch(200, { calendars: { primary: { errors: [{ domain: "global", reason: "notFound" }], busy: [] } } }),
+    )
+  );
+});
+
+Deno.test("freeBusyQuery - throws when the calendar entry is missing", async () => {
+  await assertRejects(() =>
+    freeBusyQuery("tok", "primary", "2026-09-02T00:00:00Z", "2026-09-03T00:00:00Z", fakeFetch(200, { calendars: {} }))
+  );
+});
+
 Deno.test("freeBusyQuery - falls back to the first calendar entry when Google keys the response differently", async () => {
   const busy = await freeBusyQuery(
     "token",

@@ -51,8 +51,13 @@ export async function freeBusyQuery(
   // Defensive: Google's response should key `calendars` by the requested
   // calendarId, but fall back to the first entry (and to an empty busy
   // list) in case it's keyed differently or missing, rather than throwing.
-  const cal = data.calendars[calendarId] ?? Object.values(data.calendars)[0];
-  return cal?.busy ?? [];
+  const cal = data.calendars?.[calendarId] ?? Object.values(data.calendars ?? {})[0];
+  // Google answers 200 with a per-calendar `errors` list when it could not read the calendar.
+  // Treating that as "no busy blocks" would offer a busy day as free.
+  if (!cal || cal.errors?.length || !Array.isArray(cal.busy)) {
+    throw new Error(`freeBusy returned no usable calendar: ${JSON.stringify(cal ?? data)}`);
+  }
+  return cal.busy;
 }
 
 export async function createCalendarEvent(

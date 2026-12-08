@@ -1426,7 +1426,7 @@ git commit -m "feat: add deactivate-counselor edge function"
 **Interfaces:**
 - Consumes: all 6 Edge Functions, run locally via `supabase functions serve`.
 
-This requires one manual setup step first: a real Google account with Calendar access, run once through the counselor OAuth flow (the portal doesn't exist until the next plan — for this test, obtain a refresh token directly by completing Google's OAuth consent screen manually and exchanging the code for tokens, or temporarily call `save-calendar-token` with a token obtained via [Google's OAuth Playground](https://developers.google.com/oauthplayground) using your own `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and the `calendar.events` scope).
+This requires one manual setup step first: a real Google account with Calendar access, run once through the counselor OAuth flow (the portal doesn't exist until the next plan — for this test, obtain a refresh token directly by completing Google's OAuth consent screen manually and exchanging the code for tokens, or temporarily call `save-calendar-token` with a token obtained via [Google's OAuth Playground](https://developers.google.com/oauthplayground) using your own `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and both the `calendar.events` and `calendar.freebusy` scopes).
 
 - [ ] **Step 1: Manual setup**
 

@@ -21,7 +21,7 @@ Deno.serve(safe(async (req) => {
 
   const { error: counselorError } = await admin
     .from("counselors")
-    .upsert({ id: user.id, calendar_connected: true }, { onConflict: "id" });
+    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
   if (counselorError) {
     console.error("counselors upsert failed:", counselorError);
     throw new HttpError(500, "Failed to save calendar connection");
@@ -32,6 +32,13 @@ Deno.serve(safe(async (req) => {
     .upsert({ counselor_id: user.id, refresh_token }, { onConflict: "counselor_id" });
   if (tokenError) {
     console.error("counselor_tokens upsert failed:", tokenError);
+    throw new HttpError(500, "Failed to save calendar connection");
+  }
+
+  // Flip the flag last so a failed token write never leaves a counselor "connected" without credentials.
+  const { error: flagError } = await admin.from("counselors").update({ calendar_connected: true }).eq("id", user.id);
+  if (flagError) {
+    console.error("calendar_connected update failed:", flagError);
     throw new HttpError(500, "Failed to save calendar connection");
   }
 

@@ -12,9 +12,13 @@ function localToUtc(dateStr: string, hhmm: string, timezone: string): number {
   const [hours, minutes] = hhmm.split(":").map(Number);
   const localIso = `${dateStr}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
   const guess = new Date(`${localIso}Z`).getTime();
-  // Two passes: the offset at the guess can differ from the offset at the real instant near a DST change.
-  const firstPass = guess - getTimezoneOffsetMinutes(timezone, new Date(guess)) * 60 * 1000;
-  return guess - getTimezoneOffsetMinutes(timezone, new Date(firstPass)) * 60 * 1000;
+  // Try the offsets in force a day before and a day after; keep those that map back to the same local time.
+  const dayMs = 24 * 60 * 60 * 1000;
+  const offsets = [-dayMs, dayMs].map((d) => getTimezoneOffsetMinutes(timezone, new Date(guess + d)));
+  const candidates = offsets.map((o) => guess - o * 60 * 1000);
+  const valid = candidates.filter((c, i) => getTimezoneOffsetMinutes(timezone, new Date(c)) === offsets[i]);
+  if (valid.length > 0) return Math.min(...valid); // ambiguous (fall back): take the first occurrence
+  return Math.max(...candidates); // skipped (spring forward): shift forward past the gap
 }
 
 function getTimezoneOffsetMinutes(timezone: string, date: Date): number {

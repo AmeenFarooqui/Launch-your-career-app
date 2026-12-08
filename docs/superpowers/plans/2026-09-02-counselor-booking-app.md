@@ -4,6 +4,11 @@
 
 **Goal:** Give students a Counselors tab to browse and book a session, and a My Bookings screen to manage/reschedule/cancel and leave a star rating — wired to the Edge Functions from the backend plan.
 
+**Open gaps to fix before executing this plan (found in review, 2026-12-08):**
+- Task 6 reschedules with the booking's original duration only. Add a duration picker fed by the counselor's current `allowed_durations`, and fetch slots for the chosen length; otherwise a counselor who drops that length strands the student.
+- `supabase.functions.invoke` returns a generic "non-2xx" message. The real message ("Slot no longer available", etc.) is in the JSON body: read it with `await error.context.json()` in `lib/bookings.js` and show that.
+- Delete Account (`SettingsScreen`) only navigates today. This plan needs a task that cancels upcoming bookings, deletes the auth user, signs out and clears local session state, or the button must stop promising permanent deletion.
+
 **Architecture:** All Supabase/Edge Function calls are wrapped in `lib/bookings.js`, so screens never call `supabase.functions.invoke` or `.from()` directly — mirrors how `lib/supabase.js` already isolates auth. Screens follow the existing project convention exactly: a thin `app/**/*.jsx` re-export of a real component in `components/screens/*.jsx`, styled with the existing `constants/theme.js` tokens and `Screen`/`PressableScale` primitives — no new component library, no new animation system.
 
 **Tech Stack:** React Native/Expo (existing), `expo-notifications` (new), Jest + `expo-router/testing-library` (existing, same pattern as `__tests__/navigation.test.jsx`).
