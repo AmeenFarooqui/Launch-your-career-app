@@ -1,4 +1,7 @@
-const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+// How many local calendar days ahead a student can book; get-availability and isSlotOpen must agree.
+export const BOOKING_HORIZON_DAYS = 14;
+
+const WEEKDAYS =["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 export function zonedTimeToUtc(day: Date, hhmm: string, timezone: string): number {
   const dateStr = day.toLocaleDateString("en-CA", { timeZone: timezone }); // YYYY-MM-DD
@@ -112,5 +115,5 @@ export function isSlotOpen(startIso: string, args: IsSlotOpenArgs): boolean {
   const start = new Date(startIso);
   if (Number.isNaN(start.getTime())) return false;
   const { now, ...rest } = args;
-  return computeOpenSlots({ ...rest, from: now, days: 15 }).includes(start.toISOString());
+  return computeOpenSlots({ ...rest, from: now, days: BOOKING_HORIZON_DAYS }).includes(start.toISOString());
 }

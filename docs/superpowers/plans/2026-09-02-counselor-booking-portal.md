@@ -81,7 +81,7 @@ set search_path = public
 as $$
   select b.id, b.start_time, b.end_time, p.name
   from public.bookings b
-  join public.profiles p on p.id = b.student_id
+  left join public.profiles p on p.id = b.student_id
   where b.counselor_id = auth.uid()
     and b.status = 'confirmed'
     and b.start_time > now()

@@ -1432,9 +1432,9 @@ This requires one manual setup step first: a real Google account with Calendar a
 
 1. `npx supabase start` and `npx supabase functions serve` (all functions).
 2. Sign in anonymously as a "counselor" test user, get its `access_token`.
-3. Obtain a Google refresh token with `calendar.events` scope for a real test Google account (OAuth Playground, using your Supabase secrets' client id/secret).
+3. Obtain a Google refresh token with the `calendar.events` and `calendar.freebusy` scopes (freebusy needs the second one) for a real test Google account (OAuth Playground, using your Supabase secrets' client id/secret).
 4. `curl -X POST http://127.0.0.1:54321/functions/v1/save-calendar-token -H "Authorization: Bearer <counselor access_token>" -d '{"refresh_token":"<google refresh token>"}'`.
-5. In Studio, set that counselor row's `approved = true`, `working_hours` to a wide range covering the next few days, `allowed_durations = '{30,60}'`.
+5. In Studio, set that counselor row's `approved = true`, `timezone` (an IANA name such as `America/Chicago`; without it the counselor is not bookable), `working_hours` to a wide range for every weekday using lowercase keys (`{"mon":[["06:00","22:00"]], ...}`), `allowed_durations = '{30,60}'`. Bookings must land inside these hours on a 30-minute grid.
 
 - [ ] **Step 2: Write the script**
 
@@ -1478,7 +1478,11 @@ const conflicting = await call("create-booking", { counselor_id: counselorId, st
 if (conflicting.status !== 409) throw new Error(`Expected 409 on double-book, got ${conflicting.status}`);
 console.log("PASS: overlapping booking rejected");
 
-const newSlot = availability.body.slots[5]; // a different open slot
+// create/reschedule re-check the counselor's calendar, so ask for fresh 60-minute slots
+// (the counselor must offer 60) and take the last one, far from the booking made above.
+const availability60 = await call("get-availability", { counselor_id: counselorId, duration_minutes: 60 }, token);
+const newSlot = availability60.body.slots.at(-1);
+if (!newSlot) throw new Error("No open 60-minute slots returned");
 const reschedule = await call(
   "reschedule-booking",
   { booking_id: first.body.booking.id, new_start_time: newSlot, new_duration_minutes: 60 },

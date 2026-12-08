@@ -1,5 +1,25 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { HttpError, safe } from "./http.ts";
+import { HttpError, readJson, requireInt, requireIso, requireString, safe } from "./http.ts";
+
+Deno.test("input helpers - reject bad values with a 400", async () => {
+  const status = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as HttpError).status;
+    }
+  };
+  assertEquals(status(() => requireString({}, "a")), 400);
+  assertEquals(status(() => requireString({ a: 5 }, "a")), 400);
+  assertEquals(status(() => requireIso({ a: "not a date" }, "a")), 400);
+  assertEquals(status(() => requireInt({ a: "30" }, "a")), 400);
+  assertEquals(status(() => requireInt({ a: 30.5 }, "a")), 400);
+  assertEquals(status(() => requireInt({ a: -30 }, "a")), 400);
+  assertEquals(requireInt({ a: 30 }, "a"), 30);
+  assertEquals(requireIso({ a: "2026-09-02T14:30:00Z" }, "a"), "2026-09-02T14:30:00.000Z");
+  const bad = await readJson(new Request("http://x", { method: "POST", body: "[1]" })).catch((e) => e);
+  assertEquals(bad.status, 400);
+});
 
 const post = (body = "{}") => new Request("http://x", { method: "POST", body });
 

@@ -1,11 +1,9 @@
 // supabase/functions/get-availability/index.ts
 import { getAccessToken, freeBusyQuery, GoogleTokenError } from "../_shared/google-calendar.ts";
 import { isDurationOfferedByCounselor, isFarEnoughInAdvance } from "../_shared/booking-rules.ts";
-import { computeOpenSlots } from "../_shared/availability.ts";
+import { BOOKING_HORIZON_DAYS, computeOpenSlots } from "../_shared/availability.ts";
 import { HttpError, json, readJson, requireInt, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
-
-const DAYS_AHEAD = 14;
 
 Deno.serve(safe(async (req) => {
   // Each call hits Google, so keep it behind a login.
@@ -50,7 +48,7 @@ Deno.serve(safe(async (req) => {
   }
 
   const now = new Date();
-  const timeMax = new Date(now.getTime() + DAYS_AHEAD * 24 * 60 * 60 * 1000).toISOString();
+  const timeMax = new Date(now.getTime() + (BOOKING_HORIZON_DAYS + 1) * 24 * 60 * 60 * 1000).toISOString();
   const busy = await freeBusyQuery(accessToken, "primary", now.toISOString(), timeMax);
 
   const slots = computeOpenSlots({
@@ -59,7 +57,7 @@ Deno.serve(safe(async (req) => {
     timezone: counselor.timezone,
     durationMinutes: duration_minutes,
     from: now,
-    days: DAYS_AHEAD,
+    days: BOOKING_HORIZON_DAYS,
   }).filter((slot) => isFarEnoughInAdvance(slot, now));
 
   return json({ slots });

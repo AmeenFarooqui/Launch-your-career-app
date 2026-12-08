@@ -6,13 +6,10 @@ import { adminClient, requireUser } from "../_shared/auth.ts";
 Deno.serve(safe(async (req) => {
   const user = await requireUser(req);
 
-  // Only someone who signed in with Google (the portal flow) can be a counselor.
-  const providers: string[] = user.app_metadata?.providers ?? [];
-  if (!providers.includes("google")) throw new HttpError(403, "Sign in with Google to connect a calendar");
-
   const refresh_token = requireString(await readJson(req), "refresh_token");
 
-  // Prove the token works with our OAuth client before storing it.
+  // Prove the token works with our OAuth client before storing it. A random string, or a token
+  // from another OAuth client, fails here. Approval stays manual, so a junk counselors row is harmless.
   try {
     await getAccessToken(refresh_token);
   } catch (error) {
