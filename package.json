@@ -46,7 +46,8 @@
     "@testing-library/react-native": "13.3.3",
     "babel-preset-expo": "~54.0.0",
     "jest-expo": "~54.0.0",
-    "react-test-renderer": "19.1.0"
+    "react-test-renderer": "19.1.0",
+    "supabase": "^3.5.0"
   },
   "overrides": {
     "react-dom": "19.1.0"
