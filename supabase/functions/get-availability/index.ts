@@ -41,7 +41,12 @@ Deno.serve(safe(async (req) => {
     accessToken = await getAccessToken(tokenRow.refresh_token);
   } catch (error) {
     if (error instanceof GoogleTokenError) {
-      await admin.from("counselors").update({ calendar_connected: false }).eq("id", counselor_id);
+      // Conditional on the failed token still being the stored one, so a reconnect is not undone.
+      const { error: rpcError } = await admin.rpc("mark_calendar_disconnected", {
+        p_counselor_id: counselor_id,
+        p_failed_token: tokenRow.refresh_token,
+      });
+      if (rpcError) console.error("mark_calendar_disconnected failed:", rpcError);
       return json({ slots: [] });
     }
     throw error;

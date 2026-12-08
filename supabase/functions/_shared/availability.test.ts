@@ -32,6 +32,38 @@ Deno.test("computeOpenSlots - a skipped local opening time shifts forward instea
   assertEquals(slots, ["2027-03-14T08:00:00.000Z", "2027-03-14T08:30:00.000Z"]);
 });
 
+Deno.test("computeOpenSlots - hours that end inside the skipped hour offer nothing past closing", () => {
+  const chicago = (h: [string, string], from: string) =>
+    computeOpenSlots({
+      busy: [],
+      workingHours: { sun: [h] },
+      timezone: "America/Chicago",
+      durationMinutes: 30,
+      from: new Date(from),
+      days: 1,
+    });
+  // 02:00-02:30 does not exist on 2027-03-14, so there is no session.
+  assertEquals(chicago(["02:00", "02:30"], "2027-03-14T06:30:00Z"), []);
+  // 01:00-02:30 is really 01:00-02:00 CST: 01:00 and 01:30 only.
+  assertEquals(chicago(["01:00", "02:30"], "2027-03-14T06:30:00Z"), [
+    "2027-03-14T07:00:00.000Z",
+    "2027-03-14T07:30:00.000Z",
+  ]);
+});
+
+Deno.test("computeOpenSlots - fall-back never offers a start before the local opening time", () => {
+  // 01:30-02:00 on 2026-11-01: 01:30 happens twice (CDT then CST); 01:00 CST is before opening.
+  const slots = computeOpenSlots({
+    busy: [],
+    workingHours: { sun: [["01:30", "02:00"]] },
+    timezone: "America/Chicago",
+    durationMinutes: 30,
+    from: new Date("2026-11-01T05:30:00Z"),
+    days: 1,
+  });
+  assertEquals(slots, ["2026-11-01T06:30:00.000Z", "2026-11-01T07:30:00.000Z"]);
+});
+
 Deno.test("zonedTimeToUtc - an ambiguous fall-back time takes the first occurrence", () => {
   // 2026-11-01 01:30 happens twice in Chicago; the first is CDT (UTC-5) = 06:30Z.
   const utcMs = zonedTimeToUtc(new Date("2026-11-01T12:00:00Z"), "01:30", "America/Chicago");

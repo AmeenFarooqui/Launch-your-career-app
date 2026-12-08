@@ -21,6 +21,17 @@ function localToUtc(dateStr: string, hhmm: string, timezone: string): number {
   return Math.max(...candidates); // skipped (spring forward): shift forward past the gap
 }
 
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+// Minutes since local midnight for an instant in the given timezone.
+function localMinutes(ms: number, timezone: string): number {
+  const local = new Date(ms + getTimezoneOffsetMinutes(timezone, new Date(ms)) * 60 * 1000);
+  return local.getUTCHours() * 60 + local.getUTCMinutes();
+}
+
 function getTimezoneOffsetMinutes(timezone: string, date: Date): number {
   const dtf = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
@@ -88,9 +99,18 @@ export function computeOpenSlots({
       const rangeStart = localToUtc(dateStr, String(range[0]), timezone);
       const rangeEnd = localToUtc(dateStr, String(range[1]), timezone);
 
+      const openMin = toMinutes(String(range[0]));
+      const closeMin = toMinutes(String(range[1]));
+
       for (let t = rangeStart; t + durationMs <= rangeEnd; t += stepMs) {
         if (t < from.getTime()) continue;
         const slotEnd = t + durationMs;
+        // Around a DST change the instants can drift outside the configured local hours
+        // (a skipped closing time, or the repeated hour), so check the wall clock too.
+        const startLocal = localMinutes(t, timezone);
+        // Measured one minute early so a slot ending exactly at a clock change keeps its own wall time.
+        const endLocal = localMinutes(slotEnd - 60 * 1000, timezone) + 1;
+        if (startLocal < openMin || endLocal > closeMin || endLocal <= startLocal) continue;
         const overlapsBusy = busy.some((b) => {
           const busyStart = new Date(b.start).getTime() - bufferMs;
           const busyEnd = new Date(b.end).getTime() + bufferMs;
