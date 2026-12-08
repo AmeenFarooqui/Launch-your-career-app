@@ -1,14 +1,14 @@
-{
+﻿{
   "expo": {
     "name": "Launch Your Career",
     "slug": "launch-your-career-app",
     "version": "1.0.0",
     "scheme": "launchyourcareer",
     "orientation": "portrait",
-    "icon": "./src/images/player/appicon.png",
+    "icon": "./assets/appicon.png",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./src/images/player/appicon.png",
+      "image": "./assets/appicon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -17,12 +17,12 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./src/images/player/appicon.png",
+        "foregroundImage": "./assets/appicon.png",
         "backgroundColor": "#ffffff"
       }
     },
     "web": {
-      "favicon": "./src/images/player/appicon.png"
+      "favicon": "./assets/appicon.png"
     },
     "plugins": [
       "expo-asset",
