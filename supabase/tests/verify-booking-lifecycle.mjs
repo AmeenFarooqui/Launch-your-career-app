@@ -230,11 +230,16 @@ if (REFRESH_B) {
     const { error } = await admin.from("bookings").update(fields).eq("id", id);
     if (error) fail(`could not update the test booking: ${error.message}`);
   };
-  // What save-calendar-token does when the counselor connects an account, on the same counselor record.
-  const connect = async (refresh) => {
-    const { error } = await admin.from("counselor_tokens").update({ refresh_token: refresh, calendar_id: await accountOf(refresh) }).eq("counselor_id", COUNSELOR);
+  // Writes the counselor's token row, the one save-calendar-token writes, and requires exactly that row.
+  const setToken = async (fields) => {
+    const { data, error } = await admin.from("counselor_tokens").update(fields).eq("counselor_id", COUNSELOR).select("counselor_id");
     if (error) fail(`could not switch the counselor's Google account: ${error.message}`);
+    eq(data.length, 1, "counselor token rows updated");
   };
+  // A's row exactly as it was, so putting A back needs no call to Google (which may be the thing failing).
+  const { data: original, error: origError } = await admin.from("counselor_tokens").select("refresh_token, calendar_id").eq("counselor_id", COUNSELOR).single();
+  if (origError) fail(`could not read the counselor's token row: ${origError.message}`);
+  const reconnectA = () => setToken(original);
   const bookOnA = async (what) => {
     const a = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 30 }, token);
     eq(a.status, 200, "availability status");
@@ -256,19 +261,19 @@ if (REFRESH_B) {
   });
 
   await check("reconnect B: the spot-check flags THIS booking and leaves it, and A's invite, alone", async () => {
-    restoreA = () => connect(REFRESH);
-    await connect(REFRESH_B);
+    restoreA = reconnectA;
+    await setToken({ refresh_token: REFRESH_B, calendar_id: await accountOf(REFRESH_B) });
     // The sync that finished the booking also spot-checked it; without this it is next due in an hour.
     await setRow(two.id, { calendar_checked_at: null });
     let named = false;
-    const b = await waitFor("the spot-check of the booking while B is connected", async () => {
+    // Wait for the VERDICT, not the claim: calendar_checked_at is set when a worker (maybe the cron one)
+    // claims the booking, before Google answers. An unchanged booking alone could mean it was skipped.
+    const b = await waitFor("the spot-check to flag the booking as unverifiable while B is connected", async () => {
       const r = await call("sync-calendar", {}, SERVICE_KEY);
       named ||= (r.body?.unverifiableIds ?? []).includes(two.id);
       const x = await row(two.id);
-      return x.calendar_checked_at ? x : null;
+      return named || /could not be verified/.test(x.sync_error ?? "") ? x : null;
     });
-    // An unchanged booking alone could mean the worker skipped it; this mark is the worker's verdict.
-    if (!/could not be verified/.test(b.sync_error ?? "")) fail(`the worker did not flag the booking as unverifiable (sync_error ${JSON.stringify(b.sync_error)})`);
     eq(b.status, "confirmed", "the booking is still confirmed");
     console.log(`      worker response named this booking: ${named ? "yes" : "no (another worker run, such as the cron job, checked it)"}`);
     assertEventMatches(await readEvent(two.google_event_id), b, "A's invite while B is connected");
@@ -285,7 +290,7 @@ if (REFRESH_B) {
   });
 
   await check("reconnect A: the pending cancellation removes A's original invite", async () => {
-    await connect(REFRESH);
+    await reconnectA();
     restoreA = null;
     await setRow(two.id, { sync_next_at: new Date().toISOString() }); // retry now, not after the backoff
     await waitFor("the cancellation to be synced on A", async () => ((await row(two.id)).sync_status === "synced" ? true : null));
