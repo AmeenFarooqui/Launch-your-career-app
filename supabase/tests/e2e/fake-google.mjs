@@ -57,12 +57,12 @@ export function startFakeGoogle(port = 54399) {
         // Simulates the sync worker having created this very event an instant earlier.
         if (fail.conflictNextCreate && body.id) {
           fail.conflictNextCreate = false;
-          events.set(body.id, { ...body, query: {}, hangoutLink: `https://meet.example/${body.id}` });
+          events.set(body.id, { ...body, etag: '"1"', query: {}, hangoutLink: `https://meet.example/${body.id}` });
           return send(res, 409, { error: "identifier already exists" });
         }
         // Like Google: a caller-chosen id is kept, and reusing one is a 409.
         if (body.id && events.has(body.id)) return send(res, 409, { error: "identifier already exists" });
-        const ev = { ...body, id: body.id ?? `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };
+        const ev = { ...body, id: body.id ?? `evt-${++counter}`, etag: '"1"', query: Object.fromEntries(url.searchParams) };
         if (!fail.conference) ev.hangoutLink = `https://meet.example/${ev.id}`;
         events.set(ev.id, ev);
         return send(res, 200, ev);
@@ -80,7 +80,14 @@ export function startFakeGoogle(port = 54399) {
           fail.delayNextPatchMs = 0;
           await new Promise((r) => setTimeout(r, ms));
         }
+        // Optimistic concurrency like Google: a stale If-Match (the event changed since it was read) is a 412.
+        const ifMatch = req.headers["if-match"];
+        if (ifMatch && ifMatch !== ev.etag) {
+          ev.rejected = (ev.rejected ?? 0) + 1;
+          return send(res, 412, { error: "precondition failed" });
+        }
         Object.assign(ev, body);
+        ev.etag = `"${Number(ev.etag.slice(1, -1)) + 1}"`;
         ev.patched = (ev.patched ?? 0) + 1;
         return send(res, 200, ev);
       }

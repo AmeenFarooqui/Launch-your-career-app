@@ -89,7 +89,7 @@ Deno.serve(safe(async (req) => {
 
   // Only one writer may talk to Google for this booking at a time. A brand-new reservation is ours,
   // so this normally succeeds; if it does not, the worker will finish the job and we report pending.
-  const { data: leased } = await admin.rpc("acquire_sync_lease", { p_booking: reserved.id, p_seconds: 60 });
+  const { data: lease } = await admin.rpc("acquire_sync_lease", { p_booking: reserved.id, p_seconds: 60 });
 
   // The invite goes to the addresses recorded WITH the reservation, never to a profile read later.
   const { data: recipients } = await admin
@@ -99,7 +99,7 @@ Deno.serve(safe(async (req) => {
     .single();
 
   let meetLink: string | null = null;
-  if (leased && recipients?.student_email && recipients?.guardian_email) {
+  if (lease && recipients?.student_email && recipients?.guardian_email) {
     const inviteBody = buildSessionEvent({
       eventId,
       start: start_time,
@@ -127,7 +127,7 @@ Deno.serve(safe(async (req) => {
       console.error("Calendar event creation failed; cancelling the reservation:", error);
       const { error: cancelError } = await admin
         .from("bookings")
-        .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_lease_until: null })
+        .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_lease_until: null, sync_lease_id: null })
         .eq("id", reserved.id);
       if (cancelError) console.error("Failed to cancel the reservation after a calendar failure:", cancelError);
       throw new HttpError(502, "Could not create the calendar invite. Please try again.");
@@ -136,13 +136,14 @@ Deno.serve(safe(async (req) => {
 
   // Acknowledge: stores the Meet link, marks the booking synced and ends our lease. Without a link
   // (or without the lease) the booking stays pending and the worker finishes it.
-  if (leased) {
+  if (lease) {
     const { error: ackError } = await admin.rpc("mark_booking_synced", {
       p_booking: reserved.id,
       p_start: reserved.start_time,
       p_end: reserved.end_time,
       p_status: "confirmed",
       p_meet_link: meetLink,
+      p_lease: lease,
     });
     if (ackError) console.error("mark_booking_synced failed (the worker will reconcile):", ackError);
   }

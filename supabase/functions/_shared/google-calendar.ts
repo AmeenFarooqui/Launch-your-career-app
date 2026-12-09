@@ -3,9 +3,11 @@
 const GOOGLE_TOKEN_URL = Deno.env.get("GOOGLE_TOKEN_URL") ?? "https://oauth2.googleapis.com/token";
 const CALENDAR_API = Deno.env.get("GOOGLE_CALENDAR_API") ?? "https://www.googleapis.com/calendar/v3";
 
-// Every request to Google gives up after 15 seconds. The sync lease is 60 seconds, so a request from a
-// writer whose lease has lapsed cannot still be in flight and land after a newer writer's.
-const gfetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) });
+// Every request to Google gives up after 15 seconds so a stuck call cannot hold a sync lease for long.
+// A timeout only stops US waiting: Google may still apply a write it already received, which is why
+// event updates also carry the event's etag (If-Match) and a stale write is rejected by Google itself.
+const GOOGLE_TIMEOUT_MS = Number(Deno.env.get("GOOGLE_TIMEOUT_MS") ?? 15_000); // the env override is for tests only
+const gfetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS) });
 
 export class GoogleApiError extends Error {
   status: number;
@@ -118,23 +120,29 @@ export async function patchCalendarEvent(
   calendarId: string,
   eventId: string,
   patch: Record<string, unknown>,
-  fetchImpl: typeof fetch = gfetch
+  fetchImpl: typeof fetch = gfetch,
+  // The event's current etag. Google rejects the update with 412 if the event changed since, so a
+  // delayed older write can never overwrite a newer one.
+  ifMatch?: string
 ) {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}?sendUpdates=all`,
     {
       method: "PATCH",
-      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        ...(ifMatch ? { "If-Match": ifMatch } : {}),
+      },
       body: JSON.stringify(patch),
     }
   );
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(`Calendar event update failed: ${JSON.stringify(data)}`);
+    throw new GoogleApiError(`Calendar event update failed: ${JSON.stringify(data)}`, response.status);
   }
   return data;
 }
-
 export async function deleteCalendarEvent(
   accessToken: string,
   calendarId: string,

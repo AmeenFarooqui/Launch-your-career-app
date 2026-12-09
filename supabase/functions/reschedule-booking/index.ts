@@ -1,5 +1,5 @@
 // supabase/functions/reschedule-booking/index.ts
-import { getAccessToken, patchCalendarEvent } from "../_shared/google-calendar.ts";
+import { getAccessToken, getCalendarEvent, patchCalendarEvent } from "../_shared/google-calendar.ts";
 import {
   isDurationOfferedByCounselor,
   isFarEnoughInAdvance,
@@ -84,21 +84,38 @@ Deno.serve(safe(async (req) => {
   // Only one writer may talk to Google for this booking at a time (otherwise an older write could
   // land after a newer one). If someone else holds the lease the booking stays pending and the
   // worker brings Google up to date with the latest times.
+  // Only one writer should talk to Google for this booking at a time. And even then, the update is
+  // CONDITIONAL on the event's etag: if anything changed the event since we read it (including a
+  // slow, older request of ours that Google applies late), Google refuses with 412 instead of
+  // letting a stale write win. Either way the booking just stays pending and the worker brings
+  // Google up to date from the latest row.
   let syncStatus = "pending";
-  const { data: leased } = await admin.rpc("acquire_sync_lease", { p_booking: booking_id, p_seconds: 60 });
-  if (leased) {
+  const { data: lease } = await admin.rpc("acquire_sync_lease", { p_booking: booking_id, p_seconds: 60 });
+  if (lease) {
     try {
-      await patchCalendarEvent(accessToken, "primary", booking.google_event_id, {
-        start: { dateTime: new_start_time },
-        end: { dateTime: newEndTime },
-      });
+      const current = await getCalendarEvent(accessToken, "primary", booking.google_event_id);
+      if (!current) throw new Error("The calendar event is missing; the worker will recreate it");
+      await patchCalendarEvent(
+        accessToken,
+        "primary",
+        booking.google_event_id,
+        { start: { dateTime: new_start_time }, end: { dateTime: newEndTime } },
+        undefined,
+        current.etag,
+      );
       // Stays pending (acknowledged = false) if the booking changed again meanwhile or still has no Meet link.
-      const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
+      const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", {
+        p_booking: booking_id,
+        p_start: new_start_time,
+        p_end: newEndTime,
+        p_status: "confirmed",
+        p_lease: lease,
+      });
       if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
       syncStatus = acked ? "synced" : "pending";
     } catch (error) {
       console.error(`Failed to patch calendar event for booking ${booking_id}; the sync worker will retry:`, error);
-      await admin.rpc("release_sync_lease", { p_booking: booking_id });
+      await admin.rpc("release_sync_lease", { p_booking: booking_id, p_lease: lease });
     }
   }
   return json({ ok: true, sync_status: syncStatus });

@@ -42,8 +42,8 @@ Deno.serve(safe(async (req) => {
   let accessToken: string | null = null;
   for (const booking of cancelled ?? []) {
     let calendarDeleted = false;
-    const { data: leased } = await admin.rpc("acquire_sync_lease", { p_booking: booking.id, p_seconds: 60 });
-    if (tokenRow && leased) {
+    const { data: lease } = await admin.rpc("acquire_sync_lease", { p_booking: booking.id, p_seconds: 60 });
+    if (tokenRow && lease) {
       try {
         accessToken ??= await getAccessToken(tokenRow.refresh_token);
         await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
@@ -52,11 +52,12 @@ Deno.serve(safe(async (req) => {
           p_start: booking.start_time,
           p_end: booking.end_time,
           p_status: "cancelled",
+          p_lease: lease,
         });
         calendarDeleted = !ackError && acked === true;
       } catch (err) {
         console.error(`Failed to delete calendar event for booking ${booking.id}:`, err);
-        await admin.rpc("release_sync_lease", { p_booking: booking.id });
+        await admin.rpc("release_sync_lease", { p_booking: booking.id, p_lease: lease });
       }
     }
     // If the counselor's Google token is dead the worker cannot delete the event either, so the

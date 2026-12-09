@@ -2,7 +2,7 @@ export interface SyncApi {
   // null means Google has no such event; any other failure must throw.
   getEvent(eventId: string): Promise<Record<string, any> | null>;
   createEvent(booking: SyncableBooking): Promise<Record<string, any>>;
-  patchEvent(eventId: string, patch: Record<string, unknown>): Promise<Record<string, any>>;
+  patchEvent(eventId: string, patch: Record<string, unknown>, etag?: string): Promise<Record<string, any>>;
   deleteEvent(eventId: string): Promise<void>;
 }
 
@@ -59,17 +59,52 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
     !sameInstant(event.start?.dateTime, booking.start_time) ||
     !sameInstant(event.end?.dateTime, booking.end_time)
   ) {
-    event = await api.patchEvent(booking.google_event_id, {
-      start: { dateTime: booking.start_time },
-      end: { dateTime: booking.end_time },
-    });
+    event = await api.patchEvent(
+      booking.google_event_id,
+      { start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } },
+      event.etag, // conditional update: Google refuses it if the event changed since we read it
+    );
   }
 
-  // A recreated event has a NEW Meet link; the stored one (if any) belonged to the deleted event.
-  if (recreated || !booking.meet_link) {
-    const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri;
-    if (!link) throw new Error("Meet link is not ready yet");
-    return { meet_link: link };
+  // The event is the source of truth for the video link, so compare on EVERY run: a recreated event
+  // has a new link, and it may only appear on a later retry.
+  const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri;
+  if (!link) {
+    if (!booking.meet_link || recreated) throw new Error("Meet link is not ready yet");
+    return {};
   }
-  return {};
+  return link === booking.meet_link ? {} : { meet_link: link };
+}
+
+export type SyncOutcome = "synced" | "skipped" | "requeued" | "failed";
+
+// The worker's routine for ONE claimed booking. It takes the write lease first, then re-reads the
+// booking: between claiming and leasing, an immediate request may have cancelled it, deleted the
+// event and marked it synced, and acting on the stale claimed copy could recreate a cancelled invite.
+export async function syncOne(
+  claimed: { id: string },
+  deps: {
+    acquireLease(): Promise<string | null>;
+    fetchCurrent(): Promise<(SyncableBooking & { sync_status: string }) | null>;
+    reconcile(booking: SyncableBooking): Promise<{ meet_link?: string }>;
+    acknowledge(booking: SyncableBooking, meetLink: string | null, lease: string): Promise<boolean>;
+    releaseLease(lease: string): Promise<void>;
+    recordError(message: string, lease: string): Promise<void>;
+  },
+): Promise<SyncOutcome> {
+  const lease = await deps.acquireLease();
+  if (!lease) return "skipped";
+  try {
+    const current = await deps.fetchCurrent();
+    if (!current || current.sync_status !== "pending") {
+      await deps.releaseLease(lease);
+      return "skipped";
+    }
+    const result = await deps.reconcile(current);
+    const acknowledged = await deps.acknowledge(current, result.meet_link ?? null, lease);
+    return acknowledged ? "synced" : "requeued";
+  } catch (err) {
+    await deps.recordError(String(err).slice(0, 500), lease);
+    return "failed";
+  }
 }

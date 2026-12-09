@@ -240,9 +240,9 @@ try {
     const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
     const older = r60.body.slots.at(-9);
     const newer = r60.body.slots.at(-12);
-    await gpost("/__fail", { delayNextPatchMs: 2500 }); // the FIRST patch (the older change) is slow
+    await gpost("/__fail", { delayNextPatchMs: 1500 }); // the FIRST patch (the older change) is slow but inside the client timeout
     const slowRequest = call("reschedule-booking", { booking_id: made[0].id, new_start_time: older, new_duration_minutes: 60 }, TOKEN);
-    await sleep(900);
+    await sleep(500);
     const fast = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
     eq(fast.status, 200, `newer reschedule (${JSON.stringify(fast.body)})`);
     eq(fast.body.sync_status, "pending", "the newer request must not write to Google while the older one holds the lease");
@@ -299,6 +299,25 @@ try {
     await call("cancel-booking", { booking_id: again.body.booking.id }, TOKEN);
   });
 
+  await test("a write that lands AFTER its request timed out is rejected by Google (412) and cannot overwrite a newer one", async () => {
+    const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
+    const older = r60.body.slots.at(-24);
+    const newer = r60.body.slots.at(-27);
+    await gpost("/__fail", { delayNextPatchMs: 4500 }); // Google receives it, but only applies it after we gave up (2s)
+    const a = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: older, new_duration_minutes: 60 }, TOKEN);
+    eq(a.status, 200, `older reschedule (${JSON.stringify(a.body)})`);
+    eq(a.body.sync_status, "pending", "timed out, so it is reported pending");
+    const b = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
+    eq(b.status, 200, `newer reschedule (${JSON.stringify(b.body)})`);
+    eq(b.body.sync_status, "synced", "the lease was free again and the newer write went through");
+    await sleep(3500); // now the old request finally reaches Google
+    const ev = await eventOf(made[0].google_event_id);
+    ok((ev.rejected ?? 0) >= 1, "Google rejected the late stale write");
+    eq(new Date(ev.start.dateTime).toISOString(), newer, "the invite still has the newer time");
+    const row = await rowOf(made[0].id);
+    eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
+    eq(row.sync_status, "synced", "booking synced");
+  });
   await test("if the worker already created the event, the original request adopts it instead of cancelling", async () => {
     const day = pickOnDistinctDays(slots30, 9)[8];
     await gpost("/__fail", { conflictNextCreate: true });
@@ -310,6 +329,23 @@ try {
     ok(row.meet_link?.startsWith("https://meet.example/"), "link taken from the existing event");
     eq((await gstate()).events.filter((e) => e.id === row.google_event_id).length, 1, "exactly one event");
     await call("cancel-booking", { booking_id: row.id }, TOKEN);
+  });
+  await test("the worker will not create an invite from recipients that were only back-filled (unconfirmed)", async () => {
+    const day = pickOnDistinctDays(slots30, 10)[9];
+    const eventId = "legacyrecipients" + RUN.replace(/[^0-9a-v]/g, "0");
+    const end = new Date(new Date(day).getTime() + 30 * 60000).toISOString();
+    const { data: reserved, error } = await admin.rpc("reserve_booking", {
+      p_student: STUDENT, p_counselor: COUNSELOR, p_start: day, p_end: end, p_meet_link: null, p_event_id: eventId,
+    });
+    ok(!error, `reserve (${error?.message})`);
+    await admin.from("booking_recipients").update({ confirmed: false }).eq("booking_id", reserved.id);
+    await dueNow(reserved.id);
+    eq((await syncWorker()).body.failed, 1, "worker refused");
+    eq(await eventOf(eventId), undefined, "no invite was created");
+    ok((await rowOf(reserved.id)).sync_error?.includes("unconfirmed"), "the reason is recorded for an operator");
+    await call("cancel-booking", { booking_id: reserved.id }, TOKEN); // free the cap for the next test
+    await dueNow(reserved.id);
+    await syncWorker();
   });
   await test("a booking whose request died before creating the invite gets its event from the worker", async () => {
     const day = pickOnDistinctDays(slots30, 8)[7];

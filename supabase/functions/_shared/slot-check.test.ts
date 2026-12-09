@@ -36,3 +36,18 @@ Deno.test("requireOpenSlot - rejects a counselor without a timezone", async () =
     HttpError,
   );
 });
+
+Deno.test("requireOpenSlot - with no fetch override it uses the timed Google client (not plain fetch)", async () => {
+  const original = globalThis.fetch;
+  let signalSeen: boolean | null = null;
+  globalThis.fetch = ((_url: string, init: RequestInit) => {
+    signalSeen = init?.signal instanceof AbortSignal;
+    return Promise.resolve(new Response(JSON.stringify({ calendars: { primary: { busy: [] } } })));
+  }) as unknown as typeof fetch;
+  try {
+    await requireOpenSlot("tok", counselor, start, 30);
+  } finally {
+    globalThis.fetch = original;
+  }
+  assertEquals(signalSeen, true);
+});

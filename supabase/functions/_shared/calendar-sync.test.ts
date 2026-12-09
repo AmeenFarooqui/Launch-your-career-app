@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { buildSessionEvent, reconcileBooking, type SyncApi } from "./calendar-sync.ts";
+import { buildSessionEvent, reconcileBooking, syncOne, type SyncApi } from "./calendar-sync.ts";
 
 const booking = {
   id: "b1",
@@ -108,4 +108,81 @@ Deno.test("buildSessionEvent - one definition of the invite, with a fixed event 
   assertEquals(ev.guestsCanInviteOthers, false);
   assertEquals((ev.attendees as Array<{ email: string }>).map((a) => a.email), ["s@example.com", "g@example.com"]);
   assertEquals((ev.conferenceData as { createRequest: { requestId: string } }).createRequest.requestId, "req-1");
+});
+
+Deno.test("reconcileBooking - the event's link is compared on EVERY run, so a replacement link arriving on a retry is stored", async () => {
+  // run 1: the recreated event has no link yet -> retry
+  const first = fakeApi(null);
+  first.api.createEvent = () => Promise.resolve({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } });
+  await assertRejects(() => reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, first.api));
+  // run 2: the event exists with its NEW link; the booking still holds the OLD one
+  const second = fakeApi({
+    start: { dateTime: booking.start_time },
+    end: { dateTime: booking.end_time },
+    hangoutLink: "https://meet.example/new",
+  });
+  assertEquals(await reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, second.api), { meet_link: "https://meet.example/new" });
+});
+
+Deno.test("reconcileBooking - a patch carries the event's etag so Google itself rejects a stale write", async () => {
+  let seenEtag: string | undefined;
+  const { api } = fakeApi({
+    etag: '"v7"',
+    start: { dateTime: "2026-12-19T15:00:00Z" },
+    end: { dateTime: "2026-12-19T15:30:00Z" },
+  });
+  const original = api.patchEvent;
+  api.patchEvent = (id, patch, etag) => {
+    seenEtag = etag;
+    return original(id, patch, etag);
+  };
+  await reconcileBooking(booking, api);
+  assertEquals(seenEtag, '"v7"');
+});
+
+// ---- syncOne: the worker's per-booking routine ----
+type Current = { id: string; status: string; start_time: string; end_time: string; meet_link: string | null; google_event_id: string; sync_status: string };
+function syncDeps(over: Partial<Parameters<typeof syncOne>[1]> & { current?: Current | null } = {}) {
+  const log: string[] = [];
+  const current = over.current === undefined ? { ...booking, sync_status: "pending" } : over.current;
+  const deps = {
+    acquireLease: () => (log.push("acquire"), Promise.resolve("lease-1" as string | null)),
+    fetchCurrent: () => (log.push("fetch"), Promise.resolve(current)),
+    reconcile: (b: unknown) => (log.push(`reconcile:${(b as Current).status}`), Promise.resolve({})),
+    acknowledge: () => (log.push("ack"), Promise.resolve(true)),
+    releaseLease: (l: string) => (log.push(`release:${l}`), Promise.resolve()),
+    recordError: (_m: string, l: string) => (log.push(`error:${l}`), Promise.resolve()),
+    ...over,
+  };
+  return { deps: deps as Parameters<typeof syncOne>[1], log };
+}
+
+Deno.test("syncOne - skips a booking whose lease someone else holds", async () => {
+  const { deps, log } = syncDeps({ acquireLease: () => Promise.resolve(null) });
+  assertEquals(await syncOne({ id: "b1" }, deps), "skipped");
+  assertEquals(log, []);
+});
+
+Deno.test("syncOne - re-reads the booking after taking the lease and skips work that is already done", async () => {
+  // claimed as pending earlier, but by now it was cancelled, its event deleted and the row marked synced
+  const { deps, log } = syncDeps({ current: { ...booking, status: "cancelled", sync_status: "synced" } });
+  assertEquals(await syncOne({ id: "b1" }, deps), "skipped");
+  assertEquals(log, ["acquire", "fetch", "release:lease-1"]); // never touched Google, gave the lease back
+});
+
+Deno.test("syncOne - reconciles the FRESH row, not the stale one it claimed", async () => {
+  const { deps, log } = syncDeps({ current: { ...booking, status: "cancelled", sync_status: "pending" } });
+  assertEquals(await syncOne({ id: "b1" }, deps), "synced");
+  assertEquals(log, ["acquire", "fetch", "reconcile:cancelled", "ack"]);
+});
+
+Deno.test("syncOne - a failure records the error against OUR lease and does not acknowledge", async () => {
+  const { deps, log } = syncDeps({ reconcile: () => Promise.reject(new Error("Google down")) });
+  assertEquals(await syncOne({ id: "b1" }, deps), "failed");
+  assertEquals(log, ["acquire", "fetch", "error:lease-1"]);
+});
+
+Deno.test("syncOne - an acknowledgement the database rejects means the booking was re-queued", async () => {
+  const { deps } = syncDeps({ acknowledge: () => Promise.resolve(false) });
+  assertEquals(await syncOne({ id: "b1" }, deps), "requeued");
 });
