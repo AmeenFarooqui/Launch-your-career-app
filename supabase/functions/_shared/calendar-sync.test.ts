@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { reconcileBooking, type SyncApi } from "./calendar-sync.ts";
+import { buildSessionEvent, reconcileBooking, type SyncApi } from "./calendar-sync.ts";
 
 const booking = {
   id: "b1",
@@ -10,12 +10,21 @@ const booking = {
   google_event_id: "evt1",
 };
 
-function fakeApi(event: Record<string, unknown> | null) {
+// `event` null = Google has no such event; `readError` makes reading fail outright.
+function fakeApi(event: Record<string, unknown> | null, readError = false) {
   const calls: string[] = [];
   const api: SyncApi = {
     getEvent: () => {
       calls.push("get");
-      return event ? Promise.resolve(event) : Promise.reject(new Error("event not found"));
+      return readError ? Promise.reject(new Error("Google unreachable")) : Promise.resolve(event);
+    },
+    createEvent: () => {
+      calls.push("create");
+      return Promise.resolve({
+        start: { dateTime: booking.start_time },
+        end: { dateTime: booking.end_time },
+        hangoutLink: "https://meet.example/created",
+      });
     },
     patchEvent: (_id, patch) => {
       calls.push("patch");
@@ -68,7 +77,30 @@ Deno.test("reconcileBooking - throws (so it is retried) while the Meet link is s
   await assertRejects(() => reconcileBooking({ ...booking, meet_link: null }, api));
 });
 
-Deno.test("reconcileBooking - throws when the event cannot be read", async () => {
-  const { api } = fakeApi(null);
+Deno.test("reconcileBooking - a missing event is created (the request that should have made it died)", async () => {
+  const { api, calls } = fakeApi(null);
+  const result = await reconcileBooking({ ...booking, meet_link: null }, api);
+  assertEquals(calls, ["get", "create"]);
+  assertEquals(result, { meet_link: "https://meet.example/created" });
+});
+
+Deno.test("reconcileBooking - an unreadable event is an error, never mistaken for a missing one", async () => {
+  const { api, calls } = fakeApi(null, true);
   await assertRejects(() => reconcileBooking(booking, api));
+  assertEquals(calls, ["get"]); // did not try to create a duplicate
+});
+
+Deno.test("buildSessionEvent - one definition of the invite, with a fixed event id", () => {
+  const ev = buildSessionEvent({
+    eventId: "abc123",
+    start: "2026-12-20T15:00:00Z",
+    end: "2026-12-20T15:30:00Z",
+    studentEmail: "s@example.com",
+    guardianEmail: "g@example.com",
+    requestId: "req-1",
+  });
+  assertEquals(ev.id, "abc123");
+  assertEquals(ev.guestsCanInviteOthers, false);
+  assertEquals((ev.attendees as Array<{ email: string }>).map((a) => a.email), ["s@example.com", "g@example.com"]);
+  assertEquals((ev.conferenceData as { createRequest: { requestId: string } }).createRequest.requestId, "req-1");
 });

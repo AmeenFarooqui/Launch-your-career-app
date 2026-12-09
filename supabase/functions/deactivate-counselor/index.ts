@@ -1,5 +1,5 @@
 // supabase/functions/deactivate-counselor/index.ts
-// Called by the counselors_deactivated database webhook (see migrations) or by an operator.
+// Called by a Supabase Database Webhook on counselors (see README) or by an operator.
 import { getAccessToken, deleteCalendarEvent } from "../_shared/google-calendar.ts";
 import { HttpError, json, readJson, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
@@ -21,20 +21,13 @@ Deno.serve(safe(async (req) => {
 
   const admin = adminClient();
 
-  const { error: approveError } = await admin.from("counselors").update({ approved: false }).eq("id", counselor_id);
-  if (approveError) {
-    console.error(`Failed to mark counselor ${counselor_id} as not approved:`, approveError);
-    throw new HttpError(500, "Failed to deactivate counselor");
-  }
-
-  const { data: bookings, error: bookingsError } = await admin
-    .from("bookings")
-    .select("id, google_event_id, start_time, end_time")
-    .eq("counselor_id", counselor_id)
-    .eq("status", "confirmed")
-    .gt("start_time", new Date().toISOString());
-  if (bookingsError) {
-    console.error(`Failed to fetch upcoming bookings for counselor ${counselor_id}:`, bookingsError);
+  // ONE database transaction revokes approval and cancels every upcoming booking, queuing each for
+  // Google. If this process stops at any point after this call, nothing is half done: the worker
+  // finishes the calendar side. It also returns exactly the bookings that were cancelled.
+  const { data: cancelled, error } = await admin.rpc("deactivate_counselor_row", { p_counselor: counselor_id });
+  if (error) {
+    console.error(`Failed to deactivate counselor ${counselor_id}:`, error);
+    if (error.message?.includes("counselor_not_found")) throw new HttpError(404, "Counselor not found");
     throw new HttpError(500, "Failed to deactivate counselor");
   }
 
@@ -44,29 +37,24 @@ Deno.serve(safe(async (req) => {
     .eq("counselor_id", counselor_id)
     .single();
 
+  // Best effort now (so people are told right away); anything that fails stays pending for the worker.
   const manualFollowUp: string[] = [];
-
-  for (const booking of bookings ?? []) {
-    // Cancel in the database first and mark it pending; the sync worker retries the calendar side.
-    const { error: cancelError } = await admin
-      .from("bookings")
-      .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_error: null })
-      .eq("id", booking.id);
-    if (cancelError) {
-      console.error(`Failed to mark booking ${booking.id} cancelled:`, cancelError);
-      manualFollowUp.push(booking.id);
-      continue;
-    }
-
+  let accessToken: string | null = null;
+  for (const booking of cancelled ?? []) {
     let calendarDeleted = false;
     if (tokenRow) {
       try {
-        const accessToken = await getAccessToken(tokenRow.refresh_token);
+        accessToken ??= await getAccessToken(tokenRow.refresh_token);
         await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
-        await admin.rpc("mark_booking_synced", { p_booking: booking.id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled" });
-        calendarDeleted = true;
-      } catch (error) {
-        console.error(`Failed to delete calendar event for booking ${booking.id}:`, error);
+        const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", {
+          p_booking: booking.id,
+          p_start: booking.start_time,
+          p_end: booking.end_time,
+          p_status: "cancelled",
+        });
+        calendarDeleted = !ackError && acked === true;
+      } catch (err) {
+        console.error(`Failed to delete calendar event for booking ${booking.id}:`, err);
       }
     }
     // If the counselor's Google token is dead the worker cannot delete the event either, so the
@@ -74,5 +62,5 @@ Deno.serve(safe(async (req) => {
     if (!calendarDeleted) manualFollowUp.push(booking.id);
   }
 
-  return json({ cancelled: (bookings ?? []).length, manualFollowUp });
+  return json({ cancelled: (cancelled ?? []).length, manualFollowUp });
 }));

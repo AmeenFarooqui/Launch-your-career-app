@@ -87,8 +87,10 @@ Deno.serve(safe(async (req) => {
       start: { dateTime: new_start_time },
       end: { dateTime: newEndTime },
     });
-    await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
-    syncStatus = "synced";
+    // Stays pending (acknowledged = false) if the booking changed again meanwhile or still has no Meet link.
+    const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
+    if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
+    syncStatus = acked ? "synced" : "pending";
   } catch (error) {
     console.error(`Failed to patch calendar event for booking ${booking_id}; the sync worker will retry:`, error);
   }

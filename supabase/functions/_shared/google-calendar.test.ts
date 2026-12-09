@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { getAccessToken, GoogleTokenError, freeBusyQuery, createCalendarEvent } from "./google-calendar.ts";
+import { getAccessToken, GoogleTokenError, freeBusyQuery, createCalendarEvent, getCalendarEvent, deleteCalendarEvent } from "./google-calendar.ts";
 
 function fakeFetch(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status });
@@ -77,4 +77,16 @@ Deno.test("createCalendarEvent - throws when Google rejects the request", async 
   await assertRejects(() =>
     createCalendarEvent("token", "primary", {}, fakeFetch(400, { error: "invalid request" }))
   );
+});
+
+Deno.test("getCalendarEvent - returns null for a missing event but throws on other failures", async () => {
+  assertEquals(await getCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" })), null);
+  assertEquals((await getCalendarEvent("tok", "primary", "evt", fakeFetch(200, { id: "evt" }))).id, "evt");
+  await assertRejects(() => getCalendarEvent("tok", "primary", "evt", fakeFetch(500, { error: "boom" })));
+});
+
+Deno.test("deleteCalendarEvent - an event that is already gone counts as deleted", async () => {
+  await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" }));
+  await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(410, { error: "gone" }));
+  await assertRejects(() => deleteCalendarEvent("tok", "primary", "evt", fakeFetch(500, { error: "boom" })));
 });

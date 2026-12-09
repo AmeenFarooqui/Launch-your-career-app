@@ -1,5 +1,6 @@
 // supabase/functions/create-booking/index.ts
-import { getAccessToken, createCalendarEvent, deleteCalendarEvent } from "../_shared/google-calendar.ts";
+import { getAccessToken, createCalendarEvent } from "../_shared/google-calendar.ts";
+import { buildSessionEvent } from "../_shared/calendar-sync.ts";
 import { isDurationOfferedByCounselor, isFarEnoughInAdvance } from "../_shared/booking-rules.ts";
 import { HttpError, json, readJson, requireInt, requireIso, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
@@ -67,36 +68,64 @@ Deno.serve(safe(async (req) => {
 
   const endTime = new Date(new Date(start_time).getTime() + duration_minutes * 60 * 1000).toISOString();
 
-  const event = await createCalendarEvent(accessToken, "primary", {
-    summary: "Career counseling session",
-    start: { dateTime: start_time },
-    end: { dateTime: endTime },
-    attendees: [{ email: profile.email }, { email: profile.guardian_email, optional: true }],
-    guestsCanInviteOthers: false,
-    conferenceData: { createRequest: { requestId: crypto.randomUUID() } },
-  });
-  const meetLink = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri;
-
-  // One transaction checks the 3-session cap and the counselor's approval, then inserts.
-  const { data: booking, error: bookingError } = await admin.rpc("reserve_booking", {
+  // Reserve the booking FIRST. The cap, the 15-minute gap and the counselor's approval are all
+  // decided here, in one transaction, before any invite exists. A refused booking therefore never
+  // sends anything, and an invite can never exist without a booking row that tracks it.
+  // The event id is chosen by us (lowercase hex is a valid Google id) so the event is findable
+  // even if this request dies half way: the sync worker will then finish or clean it up.
+  const eventId = crypto.randomUUID().replaceAll("-", "");
+  const { data: reserved, error: bookingError } = await admin.rpc("reserve_booking", {
     p_student: studentId,
     p_counselor: counselor_id,
     p_start: start_time,
     p_end: endTime,
-    p_meet_link: meetLink ?? null,
-    p_event_id: event.id,
+    p_meet_link: null,
+    p_event_id: eventId,
   });
-
   if (bookingError) {
-    // Lost a race (overlap, cap, or the counselor was just deactivated): undo the
-    // calendar event so the counselor's calendar doesn't show a phantom session.
     console.error("reserve_booking failed:", bookingError);
-    await deleteCalendarEvent(accessToken, "primary", event.id).catch((err) =>
-      console.error("Failed to roll back calendar event after booking insert failure:", err)
-    );
     throw mapBookingDbError(bookingError);
   }
 
+  let meetLink: string | null = null;
+  try {
+    const event = await createCalendarEvent(
+      accessToken,
+      "primary",
+      buildSessionEvent({
+        eventId,
+        start: start_time,
+        end: endTime,
+        studentEmail: profile.email,
+        guardianEmail: profile.guardian_email,
+        requestId: reserved.id,
+      }),
+    );
+    meetLink = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri ?? null;
+  } catch (error) {
+    // Cancel the reservation and queue the cancellation: if Google actually created the event
+    // before the failure, the worker deletes it by its known id.
+    console.error("Calendar event creation failed; cancelling the reservation:", error);
+    const { error: cancelError } = await admin
+      .from("bookings")
+      .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString() })
+      .eq("id", reserved.id);
+    if (cancelError) console.error("Failed to cancel the reservation after a calendar failure:", cancelError);
+    throw new HttpError(502, "Could not create the calendar invite. Please try again.");
+  }
+
+  // Acknowledge: stores the Meet link and marks the booking synced. Without a link yet the booking
+  // stays pending and the worker fetches it later.
+  const { error: ackError } = await admin.rpc("mark_booking_synced", {
+    p_booking: reserved.id,
+    p_start: reserved.start_time,
+    p_end: reserved.end_time,
+    p_status: "confirmed",
+    p_meet_link: meetLink,
+  });
+  if (ackError) console.error("mark_booking_synced failed (the worker will reconcile):", ackError);
+
+  const { data: booking } = await admin.from("bookings").select("*").eq("id", reserved.id).single();
   if (profile.push_token) {
     fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
@@ -109,5 +138,5 @@ Deno.serve(safe(async (req) => {
     }).catch(() => {});
   }
 
-  return json({ booking });
+  return json({ booking: booking ?? reserved });
 }));

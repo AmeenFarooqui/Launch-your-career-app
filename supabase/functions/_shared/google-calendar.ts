@@ -92,6 +92,7 @@ export async function getCalendarEvent(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
+  if (response.status === 404) return null; // no such event
   const data = await response.json();
   if (!response.ok) {
     throw new Error(`Calendar event read failed: ${JSON.stringify(data)}`);
@@ -131,7 +132,7 @@ export async function deleteCalendarEvent(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}?sendUpdates=all`,
     { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } }
   );
-  if (!response.ok && response.status !== 410) {
+  if (!response.ok && response.status !== 410 && response.status !== 404) {
     const data = await response.json().catch(() => ({}));
     throw new Error(`Calendar event deletion failed: ${JSON.stringify(data)}`);
   }

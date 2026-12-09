@@ -49,8 +49,9 @@ Deno.serve(safe(async (req) => {
     if (!tokenRow) throw new Error("Counselor has no calendar token");
     const accessToken = await getAccessToken(tokenRow.refresh_token);
     await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
-    await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled" });
-    syncStatus = "synced";
+    const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled" });
+    if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
+    syncStatus = acked ? "synced" : "pending";
   } catch (error) {
     console.error(`Failed to delete calendar event for booking ${booking_id}; the sync worker will retry:`, error);
   }

@@ -1,9 +1,17 @@
 // supabase/functions/sync-calendar/index.ts
 // The retry worker. Run it on a schedule (see README) with the service-role key.
 // It takes bookings whose Google Calendar copy may be out of date and brings Google in line with
-// the booking's current row. Failures stay pending and are retried with a growing delay.
-import { deleteCalendarEvent, getAccessToken, getCalendarEvent, GoogleTokenError, patchCalendarEvent } from "../_shared/google-calendar.ts";
-import { reconcileBooking } from "../_shared/calendar-sync.ts";
+// the booking's current row (delete, move, create a missing event, or fetch a Meet link).
+// Failures stay pending and are retried with a growing delay.
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  getAccessToken,
+  getCalendarEvent,
+  GoogleTokenError,
+  patchCalendarEvent,
+} from "../_shared/google-calendar.ts";
+import { buildSessionEvent, reconcileBooking, type SyncableBooking } from "../_shared/calendar-sync.ts";
 import { json, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
@@ -42,22 +50,45 @@ Deno.serve(safe(async (req) => {
       }
       const access = t.access;
 
-      const result = await reconcileBooking(booking, {
+      const result = await reconcileBooking(booking as SyncableBooking, {
         getEvent: (id) => getCalendarEvent(access, "primary", id),
         patchEvent: (id, patch) => patchCalendarEvent(access, "primary", id, patch),
         deleteEvent: (id) => deleteCalendarEvent(access, "primary", id),
+        createEvent: async (b) => {
+          if (!b.student_id) throw new Error("The student account was deleted; cannot create the invite");
+          const { data: profile } = await admin.from("profiles").select("email, guardian_email").eq("id", b.student_id).single();
+          if (!profile?.email || !profile?.guardian_email) throw new Error("Student has no email addresses on file");
+          return await createCalendarEvent(
+            access,
+            "primary",
+            buildSessionEvent({
+              eventId: b.google_event_id,
+              start: b.start_time,
+              end: b.end_time,
+              studentEmail: profile.email,
+              guardianEmail: profile.guardian_email,
+              requestId: b.id,
+            }),
+          );
+        },
       });
 
-      if (result.meet_link) {
-        await admin.from("bookings").update({ meet_link: result.meet_link }).eq("id", booking.id);
-      }
-      await admin.rpc("mark_booking_synced", {
+      // Store the link and acknowledge in ONE step, against the exact state we just pushed.
+      const { data: acknowledged, error: ackError } = await admin.rpc("mark_booking_synced", {
         p_booking: booking.id,
         p_start: booking.start_time,
         p_end: booking.end_time,
         p_status: booking.status,
+        p_meet_link: result.meet_link ?? null,
       });
-      synced++;
+      if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
+      if (acknowledged) {
+        synced++;
+      } else {
+        // The booking changed while we were talking to Google; it has been re-queued and the next
+        // run reconciles the newer state.
+        failed++;
+      }
     } catch (err) {
       failed++;
       console.error(`Calendar sync failed for booking ${booking.id}:`, err);
