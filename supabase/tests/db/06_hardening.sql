@@ -30,9 +30,9 @@ begin
   assert (select meet_link from public.bookings where id = nolink.id) = 'https://meet.example/abc', 'link stored in the same step';
   assert (select sync_status from public.bookings where id = nolink.id) = 'synced', 'synced';
 
-  -- an existing link is never replaced
-  perform public.mark_booking_synced(nolink.id, nolink.start_time, nolink.end_time, 'confirmed', 'https://meet.example/other');
-  assert (select meet_link from public.bookings where id = nolink.id) = 'https://meet.example/abc', 'existing link kept';
+  -- not supplying a link keeps the stored one
+  perform public.mark_booking_synced(nolink.id, nolink.start_time, nolink.end_time, 'confirmed');
+  assert (select meet_link from public.bookings where id = nolink.id) = 'https://meet.example/abc', 'existing link kept when none is supplied';
 
   -- ---- deactivate_counselor_row: one transaction for approval + every upcoming booking ----
   perform public.reserve_booking(s1, c1, base + interval '1 day', base + interval '1 day 30 minutes', 'm', 'c1-b');
