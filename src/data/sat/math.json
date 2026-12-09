@@ -1,0 +1,688 @@
+[
+  {
+    "id": "math-0001",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-equations",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "If 3x + 7 = 22, what is the value of x?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "3"
+      },
+      {
+        "id": "B",
+        "text": "5"
+      },
+      {
+        "id": "C",
+        "text": "7"
+      },
+      {
+        "id": "D",
+        "text": "9"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. Subtract 7 from both sides: 3x = 15. Divide both sides by 3: x = 5. Check: 3(5) + 7 = 22. Choice A comes from dividing 22 by 7 and rounding, which is not a valid step. Choice C comes from subtracting 3 and 7 from 22 incorrectly. Choice D comes from adding 7 instead of subtracting it, giving 3x = 29, then rounding."
+  },
+  {
+    "id": "math-0002",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-functions",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "A line in the xy-plane passes through the points (2, 3) and (6, 11). What is the slope of the line?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "8"
+      },
+      {
+        "id": "B",
+        "text": "4"
+      },
+      {
+        "id": "C",
+        "text": "2"
+      },
+      {
+        "id": "D",
+        "text": "1/2"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. Slope is the change in y divided by the change in x: (11 - 3)/(6 - 2) = 8/4 = 2. Choice D is the reciprocal, from dividing the change in x by the change in y. Choice B is the change in x alone (6 - 2). Choice A is the change in y alone (11 - 3). Both A and B forget to divide."
+  },
+  {
+    "id": "math-0003",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "systems-of-linear-equations",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "In the system of equations below, what is the value of x + y?\n\n2x + y = 11\nx - y = 1",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "4"
+      },
+      {
+        "id": "B",
+        "text": "3"
+      },
+      {
+        "id": "C",
+        "text": "7"
+      },
+      {
+        "id": "D",
+        "text": "12"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. Add the two equations to eliminate y: (2x + y) + (x - y) = 11 + 1, so 3x = 12 and x = 4. Substitute into x - y = 1: 4 - y = 1, so y = 3. Therefore x + y = 4 + 3 = 7. Choice A is the value of x alone. Choice B is the value of y alone. Choice D is 3x, an intermediate value from the elimination step, not x + y."
+  },
+  {
+    "id": "math-0004",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-functions",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "For the linear function f, f(0) = 4 and f(3) = 13. What is the value of f(5)?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "17"
+      },
+      {
+        "id": "B",
+        "text": "19"
+      },
+      {
+        "id": "C",
+        "text": "21"
+      },
+      {
+        "id": "D",
+        "text": "23"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. A linear function has the form f(x) = mx + b. Since f(0) = 4, the y-intercept b is 4. Since f(3) = 13, we have 3m + 4 = 13, so 3m = 9 and m = 3. Then f(5) = 3(5) + 4 = 19. Choice A uses a slope of 13/5 rounded and misapplies the intercept. Choice C comes from using slope 3 but adding the intercept twice at x = 5 incorrectly (15 + 6). Choice D comes from adding f(3) and the change over two steps of slope incorrectly (13 + 2(5))."
+  },
+  {
+    "id": "math-0005",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-inequalities",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "Which of the following represents all solutions to the inequality 5 - 2x > 11?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "x < -3"
+      },
+      {
+        "id": "B",
+        "text": "x > -3"
+      },
+      {
+        "id": "C",
+        "text": "x < 3"
+      },
+      {
+        "id": "D",
+        "text": "x > 3"
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. Subtract 5 from both sides: -2x > 6. Divide both sides by -2, remembering that dividing an inequality by a negative number reverses the inequality sign: x < -3. Check with x = -4: 5 - 2(-4) = 13 > 11. Choice B forgets to flip the inequality sign when dividing by -2. Choice C drops the negative sign from the -3. Choice D makes both errors at once."
+  },
+  {
+    "id": "math-0006",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "systems-of-linear-equations",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "In the system of equations below, k is a constant. If the system has no solution, what is the value of k?\n\n3x + 4y = 10\n6x + ky = 7",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "10"
+      },
+      {
+        "id": "B",
+        "text": "-8"
+      },
+      {
+        "id": "C",
+        "text": "8"
+      },
+      {
+        "id": "D",
+        "text": "4"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. A system of two linear equations has no solution when the lines are parallel: the x and y coefficients are proportional but the constants are not. The x coefficient doubles from 3 to 6, so the y coefficient must also double: k = 2(4) = 8. The constants (10 and 7) do not follow that ratio (2 x 10 = 20, not 7), so the lines are parallel and never intersect. Choice D keeps k equal to the first equation's y coefficient, ignoring the doubling of the x coefficient. Choice B has the wrong sign; a negative k would give lines with different slopes, which always intersect. Choice A confuses the constant term 10 with the coefficient."
+  },
+  {
+    "id": "math-0007",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-functions",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "The total monthly cost, in dollars, of a phone plan is given by C(t) = 0.05t + 20, where t is the number of text messages sent that month. What is the best interpretation of the number 20 in this context?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "The cost, in dollars, of sending one text message"
+      },
+      {
+        "id": "B",
+        "text": "The maximum number of text messages included in the plan"
+      },
+      {
+        "id": "C",
+        "text": "The total monthly cost, in dollars, of sending 20 text messages"
+      },
+      {
+        "id": "D",
+        "text": "The plan's fixed monthly charge, in dollars, before any text messages are sent"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. In a linear cost function, the constant term is the value of C when t = 0: C(0) = 0.05(0) + 20 = 20. That is the amount charged even when no texts are sent, which is the fixed monthly charge. Choice A describes the coefficient 0.05, the per-text cost, not the constant 20. Choice B is wrong because 20 is measured in dollars in this function, not in messages, and the plan described has no message cap. Choice C is wrong because sending 20 texts costs C(20) = 0.05(20) + 20 = 21 dollars, not 20."
+  },
+  {
+    "id": "math-0008",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-equations",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "If 4(x - 2) = 12, what is the value of x?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "5",
+    "acceptedAnswers": [
+      "5"
+    ],
+    "explanation": "The correct answer is 5. Divide both sides by 4: x - 2 = 3. Add 2 to both sides: x = 5. Check: 4(5 - 2) = 4(3) = 12. Alternatively, distribute first: 4x - 8 = 12, so 4x = 20 and x = 5. Both methods give the same result."
+  },
+  {
+    "id": "math-0009",
+    "section": "math",
+    "domain": "algebra",
+    "skill": "linear-equations",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "If (2/3)x + 1/2 = 5/2, what is the value of x?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "3",
+    "acceptedAnswers": [
+      "3"
+    ],
+    "explanation": "The correct answer is 3. Subtract 1/2 from both sides: (2/3)x = 5/2 - 1/2 = 4/2 = 2. Multiply both sides by 3/2, the reciprocal of 2/3: x = 2(3/2) = 3. Check: (2/3)(3) + 1/2 = 2 + 1/2 = 5/2."
+  },
+  {
+    "id": "math-0010",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-equations",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "What is the sum of the solutions to the equation x^2 - 5x + 6 = 0?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "-5"
+      },
+      {
+        "id": "B",
+        "text": "5"
+      },
+      {
+        "id": "C",
+        "text": "6"
+      },
+      {
+        "id": "D",
+        "text": "1"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. Factor the quadratic: x^2 - 5x + 6 = (x - 2)(x - 3), so the solutions are x = 2 and x = 3, and their sum is 5. This matches the shortcut that for x^2 + bx + c = 0, the sum of solutions is -b, which here is -(-5) = 5. Choice A takes b itself without negating it. Choice C is the product of the solutions (2 x 3 = 6), not the sum. Choice D is the difference of the solutions (3 - 2), not the sum."
+  },
+  {
+    "id": "math-0011",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-functions",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "The graph of y = (x - 3)^2 + 2 in the xy-plane is a parabola. What are the coordinates of the vertex of the parabola?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "(3, 2)"
+      },
+      {
+        "id": "B",
+        "text": "(-3, 2)"
+      },
+      {
+        "id": "C",
+        "text": "(3, -2)"
+      },
+      {
+        "id": "D",
+        "text": "(-3, -2)"
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The equation is in vertex form y = (x - h)^2 + k, where the vertex is (h, k). Matching terms: x - 3 means h = 3, and the added constant 2 means k = 2, so the vertex is (3, 2). Choice B misreads the sign of h; the form contains (x - h), so 'x - 3' gives h = +3, not -3. Choice C flips the sign of k, which appears with its true sign. Choice D makes both sign errors."
+  },
+  {
+    "id": "math-0012",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-functions",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "A town's population is currently 500 and doubles every 10 years. Which equation gives the population P(t) after t years?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "P(t) = 500(2)^(10t)"
+      },
+      {
+        "id": "B",
+        "text": "P(t) = 500 + 2(t/10)"
+      },
+      {
+        "id": "C",
+        "text": "P(t) = 2(500)^(t/10)"
+      },
+      {
+        "id": "D",
+        "text": "P(t) = 500(2)^(t/10)"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. Exponential doubling has the form P(t) = (initial amount)(2)^(t/d), where d is the doubling time. Here the initial amount is 500 and d = 10, giving P(t) = 500(2)^(t/10). Check: at t = 10, P = 500(2)^1 = 1000, which is a doubling. Choice A doubles the population every tenth of a year instead of every 10 years; at t = 10 it gives 500(2)^100, which is astronomically large. Choice B is linear, adding a fixed amount rather than multiplying. Choice C puts the initial amount in the base and the growth factor out front, which gives 2(500)^1 = 1000 at t = 10 but fails at t = 0, where it gives 2 instead of 500."
+  },
+  {
+    "id": "math-0013",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-functions",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "The function f is defined by f(x) = x^2 + 2x - 8. What are the x-intercepts of the graph of f in the xy-plane?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "(-4, 0) and (2, 0)"
+      },
+      {
+        "id": "B",
+        "text": "(4, 0) and (-2, 0)"
+      },
+      {
+        "id": "C",
+        "text": "(-4, 0) and (-2, 0)"
+      },
+      {
+        "id": "D",
+        "text": "(8, 0) and (-1, 0)"
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The x-intercepts occur where f(x) = 0. Factor: x^2 + 2x - 8 = (x + 4)(x - 2). Setting each factor to zero gives x = -4 and x = 2. Check: the factor pair 4 and -2 multiplies to -8 and sums to +2, matching the middle term. Choice B flips both signs, which would come from factoring as (x - 4)(x + 2); that product is x^2 - 2x - 8, the wrong middle term. Choice C would come from (x + 4)(x + 2), whose constant term is +8, not -8. Choice D treats the constant -8 and the coefficient 2 as if they were the roots themselves."
+  },
+  {
+    "id": "math-0014",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-equations",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "In the equation x^2 + bx + 16 = 0, b is a positive constant. If the equation has exactly one real solution, what is the value of b?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "32"
+      },
+      {
+        "id": "B",
+        "text": "16"
+      },
+      {
+        "id": "C",
+        "text": "8"
+      },
+      {
+        "id": "D",
+        "text": "4"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. A quadratic has exactly one real solution when its discriminant is zero: b^2 - 4ac = 0. Here a = 1 and c = 16, so b^2 - 64 = 0, which gives b^2 = 64 and b = 8 (taking the positive value as required). Check: x^2 + 8x + 16 = (x + 4)^2, a perfect square with the single solution x = -4. Choice D is the square root of 16, stopping too early instead of solving b^2 = 64. Choice B repeats the constant term. Choice A is 4ac/2, a miscomputation of the discriminant condition."
+  },
+  {
+    "id": "math-0015",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "equivalent-expressions",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "For x not equal to 4, which of the following expressions is equivalent to (x^2 - 16)/(x - 4)?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "x - 4"
+      },
+      {
+        "id": "B",
+        "text": "x + 12"
+      },
+      {
+        "id": "C",
+        "text": "x^2 - 4"
+      },
+      {
+        "id": "D",
+        "text": "x + 4"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The numerator is a difference of squares: x^2 - 16 = (x - 4)(x + 4). Dividing by (x - 4) cancels that factor, leaving x + 4, valid whenever x is not 4. Check with x = 5: (25 - 16)/(5 - 4) = 9, and 5 + 4 = 9. Choice A cancels to the wrong remaining factor. Choice B comes from incorrectly 'dividing' 16 by 4 and adding; testing x = 5 gives 17, not 9. Choice C incorrectly subtracts 4 from the exponent's term instead of factoring; testing x = 5 gives 21, not 9."
+  },
+  {
+    "id": "math-0016",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-functions",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "The function g is defined by g(x) = 2^x. What is the value of g(3)?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "6"
+      },
+      {
+        "id": "B",
+        "text": "8"
+      },
+      {
+        "id": "C",
+        "text": "9"
+      },
+      {
+        "id": "D",
+        "text": "16"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. g(3) = 2^3 = 2 x 2 x 2 = 8. Choice A is 2 x 3, multiplying the base by the exponent instead of using repeated multiplication. Choice C is 3^2, swapping the base and the exponent. Choice D is 2^4, using one multiplication too many."
+  },
+  {
+    "id": "math-0017",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-equations",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "If x^2 = 5x and x > 0, what is the value of x?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "5",
+    "acceptedAnswers": [
+      "5"
+    ],
+    "explanation": "The correct answer is 5. Move all terms to one side: x^2 - 5x = 0. Factor out x: x(x - 5) = 0. The solutions are x = 0 and x = 5. Since the question requires x > 0, the answer is 5. Note that dividing both sides by x at the start would also give x = 5, but that step silently discards the x = 0 solution, which is why factoring is the safer method."
+  },
+  {
+    "id": "math-0018",
+    "section": "math",
+    "domain": "advanced-math",
+    "skill": "nonlinear-functions",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "The function f is defined by f(x) = a(x - 2)(x + 4), where a is a constant. The graph of f in the xy-plane passes through the point (0, -16). What is the value of a?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "2",
+    "acceptedAnswers": [
+      "2"
+    ],
+    "explanation": "The correct answer is 2. Since the graph passes through (0, -16), substituting x = 0 must give f(0) = -16. Compute f(0) = a(0 - 2)(0 + 4) = a(-2)(4) = -8a. Setting -8a = -16 and dividing both sides by -8 gives a = 2. Check: f(0) = 2(-2)(4) = -16."
+  },
+  {
+    "id": "math-0019",
+    "section": "math",
+    "domain": "problem-solving-and-data-analysis",
+    "skill": "percentages",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "What is 15% of 80?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "65"
+      },
+      {
+        "id": "B",
+        "text": "15"
+      },
+      {
+        "id": "C",
+        "text": "12"
+      },
+      {
+        "id": "D",
+        "text": "8"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. Convert 15% to a decimal and multiply: 0.15 x 80 = 12. Another way: 10% of 80 is 8, and 5% of 80 is 4, so 15% is 8 + 4 = 12. Choice D is 10% of 80, stopping partway. Choice B repeats the percentage itself. Choice A subtracts 15 from 80, treating the percentage as a plain number to subtract."
+  },
+  {
+    "id": "math-0020",
+    "section": "math",
+    "domain": "problem-solving-and-data-analysis",
+    "skill": "probability",
+    "difficulty": "medium",
+    "passage": "The table shows the responses of 100 students at a high school when asked whether they plan to attend the school's science fair.",
+    "table": {
+      "title": "Science Fair Attendance Survey",
+      "headers": [
+        "Class",
+        "Yes",
+        "No"
+      ],
+      "rows": [
+        [
+          "Freshmen",
+          "30",
+          "20"
+        ],
+        [
+          "Sophomores",
+          "25",
+          "25"
+        ]
+      ]
+    },
+    "question": "If one of the surveyed sophomores is selected at random, what is the probability that the student answered Yes?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "1/4"
+      },
+      {
+        "id": "B",
+        "text": "1/2"
+      },
+      {
+        "id": "C",
+        "text": "5/11"
+      },
+      {
+        "id": "D",
+        "text": "11/20"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. The selection is restricted to sophomores, so the denominator is the total number of sophomores: 25 + 25 = 50. Of those, 25 answered Yes. The probability is 25/50 = 1/2. Choice A is 25/100, the probability that a student chosen from all 100 is a sophomore who said Yes; it uses the wrong group as the denominator. Choice C is 25/55, dividing by the total number of Yes responses instead of the number of sophomores. Choice D is 55/100, the probability that any surveyed student said Yes, ignoring the sophomore restriction entirely."
+  },
+  {
+    "id": "math-0021",
+    "section": "math",
+    "domain": "problem-solving-and-data-analysis",
+    "skill": "statistics",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "The mean of five numbers is 12. Four of the numbers are 10, 11, 13, and 14. What is the fifth number?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "10"
+      },
+      {
+        "id": "B",
+        "text": "12"
+      },
+      {
+        "id": "C",
+        "text": "14"
+      },
+      {
+        "id": "D",
+        "text": "48"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. If the mean of five numbers is 12, their total is 5 x 12 = 60. The four known numbers sum to 10 + 11 + 13 + 14 = 48. The fifth number is 60 - 48 = 12. Choice A and Choice C are plausible-looking values near the known numbers but do not make the total equal 60. Choice D is the sum of the four known numbers, an intermediate step mistaken for the final answer."
+  },
+  {
+    "id": "math-0022",
+    "section": "math",
+    "domain": "problem-solving-and-data-analysis",
+    "skill": "ratios-rates-proportions",
+    "difficulty": "hard",
+    "passage": null,
+    "question": "A juice blend is made of concentrate and water in a ratio of 3 to 5 by volume. How many ounces of concentrate are needed to make 24 ounces of the blend?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "9",
+    "acceptedAnswers": [
+      "9"
+    ],
+    "explanation": "The correct answer is 9. The ratio 3 to 5 means every 3 + 5 = 8 parts of blend contain 3 parts concentrate. The fraction of the blend that is concentrate is therefore 3/8. For 24 ounces of blend: (3/8)(24) = 9 ounces of concentrate. Check: 9 ounces of concentrate and 24 - 9 = 15 ounces of water gives a ratio of 9 to 15, which reduces to 3 to 5. A common error is computing 3/5 of 24, but 3 to 5 is the ratio of concentrate to water, not of concentrate to the whole blend."
+  },
+  {
+    "id": "math-0023",
+    "section": "math",
+    "domain": "geometry-and-trigonometry",
+    "skill": "area-and-volume",
+    "difficulty": "easy",
+    "passage": null,
+    "question": "A rectangle has an area of 48 square centimeters and a length of 8 centimeters. What is the perimeter of the rectangle, in centimeters?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "14"
+      },
+      {
+        "id": "B",
+        "text": "24"
+      },
+      {
+        "id": "C",
+        "text": "28"
+      },
+      {
+        "id": "D",
+        "text": "56"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The width is the area divided by the length: 48/8 = 6 centimeters. The perimeter is 2(length + width) = 2(8 + 6) = 28 centimeters. Choice A is length + width without doubling. Choice B assumes the width equals 4 (perhaps from 48/12) and computes 2(8 + 4). Choice D doubles the area value instead of computing the perimeter."
+  },
+  {
+    "id": "math-0024",
+    "section": "math",
+    "domain": "geometry-and-trigonometry",
+    "skill": "right-triangles-and-trigonometry",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "In a right triangle, the two legs have lengths 6 and 8. What is the sine of the angle opposite the leg of length 6?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "4/5"
+      },
+      {
+        "id": "B",
+        "text": "3/4"
+      },
+      {
+        "id": "C",
+        "text": "5/3"
+      },
+      {
+        "id": "D",
+        "text": "3/5"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. First find the hypotenuse with the Pythagorean theorem: 6^2 + 8^2 = 36 + 64 = 100, so the hypotenuse is 10. Sine is opposite over hypotenuse: 6/10 = 3/5. Choice A is the sine of the other acute angle (8/10), the one opposite the leg of length 8. Choice B is 6/8, which is the tangent of the angle, not the sine. Choice C is 10/6 reduced, hypotenuse over opposite, which is the cosecant; sine can never exceed 1."
+  },
+  {
+    "id": "math-0025",
+    "section": "math",
+    "domain": "geometry-and-trigonometry",
+    "skill": "circles",
+    "difficulty": "medium",
+    "passage": null,
+    "question": "In the xy-plane, the graph of the equation (x - 3)^2 + (y + 1)^2 = 36 is a circle. What is the radius of the circle?",
+    "format": "spr",
+    "options": null,
+    "correctAnswer": "6",
+    "acceptedAnswers": [
+      "6"
+    ],
+    "explanation": "The correct answer is 6. The standard form of a circle is (x - h)^2 + (y - k)^2 = r^2, where (h, k) is the center and r is the radius. Comparing with the given equation, r^2 = 36, so r = 6 (a radius must be positive). A common error is answering 36, but 36 is the radius squared, not the radius itself."
+  }
+]

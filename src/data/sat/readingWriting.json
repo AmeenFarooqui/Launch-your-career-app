@@ -1,0 +1,777 @@
+[
+  {
+    "id": "rw-0001",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "words-in-context",
+    "difficulty": "easy",
+    "passage": "The shell of the jewel beetle owes its appearance to structure rather than pigment. Microscopic layers reflect light at different angles, so the surface appears _____: its colors seem to ripple and change as the viewing angle shifts.",
+    "question": "Which choice completes the text with the most logical and precise word or phrase?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "transparent"
+      },
+      {
+        "id": "B",
+        "text": "durable"
+      },
+      {
+        "id": "C",
+        "text": "iridescent"
+      },
+      {
+        "id": "D",
+        "text": "muted"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The colon signals that the blank is defined by what follows it: colors that ripple and change with the viewing angle. 'Iridescent' means showing shifting, shimmering colors, which matches exactly. Choice A is wrong because 'transparent' means see-through, and nothing in the text suggests the shell can be seen through. Choice B is wrong because 'durable' describes strength, not appearance. Choice D is wrong because 'muted' means dull or subdued, which contradicts the vivid shifting colors described."
+  },
+  {
+    "id": "rw-0002",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "words-in-context",
+    "difficulty": "medium",
+    "passage": "In her study of colonial land records, historian Amara Chen is careful not to overstate her findings. Her claims are deliberately _____, each one limited to what the surviving documents can directly support.",
+    "question": "Which choice completes the text with the most logical and precise word or phrase?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "circumspect"
+      },
+      {
+        "id": "B",
+        "text": "sweeping"
+      },
+      {
+        "id": "C",
+        "text": "repetitive"
+      },
+      {
+        "id": "D",
+        "text": "celebrated"
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The text says Chen avoids overstating her findings and limits each claim to what the documents can support, so her claims are cautious and restrained, which is what 'circumspect' means. Choice B is wrong because 'sweeping' means broad and unqualified, the opposite of claims limited to direct evidence. Choice C is wrong because nothing suggests the claims repeat themselves. Choice D is wrong because whether the claims are praised by others is unrelated to how carefully they are made."
+  },
+  {
+    "id": "rw-0003",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "words-in-context",
+    "difficulty": "hard",
+    "passage": "Soft-bodied organisms rarely fossilize, so the record of their history is notoriously _____. Paleontologists must often reconstruct entire lineages from a few faint impressions preserved under unusual conditions.",
+    "question": "Which choice completes the text with the most logical and precise word or phrase?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "meticulous"
+      },
+      {
+        "id": "B",
+        "text": "redundant"
+      },
+      {
+        "id": "C",
+        "text": "immutable"
+      },
+      {
+        "id": "D",
+        "text": "sparse"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The text says soft-bodied organisms rarely fossilize and that scientists must work from only a few faint impressions, so the record is thin and incomplete, which is what 'sparse' means. Choice A is wrong because 'meticulous' describes careful work by a person, not the state of a fossil record. Choice B is wrong because 'redundant' would mean the record contains excess repeated information, the opposite of the situation described. Choice C is wrong because 'immutable' means unchanging, which does not follow from rare fossilization."
+  },
+  {
+    "id": "rw-0004",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "text-structure-and-purpose",
+    "difficulty": "medium",
+    "passage": "For decades, textbooks presented Tyrannosaurus rex as a solitary ambush hunter. In 2021, however, researchers described a site in Utah where several individuals of a closely related species appear to have died together, and similar groupings have since been reported elsewhere. Some paleontologists now argue that these dinosaurs may have hunted in coordinated groups.",
+    "question": "Which choice best describes the overall structure of the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "It describes a scientific debate and concludes that neither side is supported by evidence."
+      },
+      {
+        "id": "B",
+        "text": "It presents a long-standing view and then describes evidence that has led some scientists to question that view."
+      },
+      {
+        "id": "C",
+        "text": "It explains a research method and then lists the discoveries that the method produced."
+      },
+      {
+        "id": "D",
+        "text": "It makes a claim about dinosaur behavior and then concedes that the claim cannot be tested."
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. The text opens with the traditional view (solitary hunter), then presents fossil evidence of group deaths, and ends with scientists proposing a revised view (group hunting). That is exactly a long-standing view followed by evidence that challenges it. Choice A is wrong because the text never concludes that the evidence supports neither side. Choice C is wrong because no research method is explained. Choice D is wrong because the text never concedes that the new claim is untestable."
+  },
+  {
+    "id": "rw-0005",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "text-structure-and-purpose",
+    "difficulty": "hard",
+    "passage": "Community gardens are often praised for beautifying vacant lots. Their effects, though, may extend well beyond aesthetics. A 2018 study in Philadelphia found that greening interventions in vacant lots were associated with reductions in reported feelings of depression among nearby residents. Findings like these have encouraged city planners to treat green space as a public health investment rather than a decorative amenity.",
+    "question": "Which choice best describes the function of the third sentence in the overall structure of the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "It introduces a counterargument that the final sentence refutes."
+      },
+      {
+        "id": "B",
+        "text": "It restates the opening claim in more technical language."
+      },
+      {
+        "id": "C",
+        "text": "It provides empirical support for the claim made in the second sentence."
+      },
+      {
+        "id": "D",
+        "text": "It qualifies the argument by noting a limitation of prior research."
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The second sentence claims that gardens' effects go beyond aesthetics, and the third sentence supplies a concrete study (Philadelphia, 2018, reduced depression) that backs up that claim with evidence. Choice A is wrong because the study supports the argument rather than opposing it. Choice B is wrong because the third sentence adds new evidence instead of restating the first sentence's point about beautification. Choice D is wrong because the sentence presents a finding, not a limitation."
+  },
+  {
+    "id": "rw-0006",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "cross-text-connections",
+    "difficulty": "medium",
+    "passage": "Text 1\nCephalopod skin is a marvel of camouflage. Octopuses can match the color and texture of rock or coral within seconds, and most researchers have treated this ability primarily as a defense against predators.\n\nText 2\nMarine biologist Elena Vasquez and colleagues recorded octopuses changing color during encounters with other octopuses in contexts where no predators were present. Darker displays consistently preceded aggressive approaches, suggesting that color change also functions as a social signal.",
+    "question": "Based on the texts, how would Vasquez and colleagues (Text 2) most likely respond to the view described in Text 1?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "By denying that octopuses are able to match the color and texture of their surroundings"
+      },
+      {
+        "id": "B",
+        "text": "By agreeing that predators are the primary audience for octopus color displays"
+      },
+      {
+        "id": "C",
+        "text": "By proposing that color change is too energetically costly to serve any purpose"
+      },
+      {
+        "id": "D",
+        "text": "By arguing that defense against predators is unlikely to be the only function of color change, since octopuses also use color during social interactions"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. Text 1 says researchers treat color change primarily as an anti-predator defense. Text 2 documents color change during social encounters with no predators present, which shows an additional function. So Vasquez's team would push back on the idea that defense is the whole story without denying the camouflage ability itself. Choice A is wrong because Text 2 never disputes that octopuses can camouflage. Choice B is wrong because Text 2's evidence points away from predators being the only audience. Choice C is wrong because energy cost is never discussed in either text."
+  },
+  {
+    "id": "rw-0007",
+    "section": "reading-writing",
+    "domain": "craft-and-structure",
+    "skill": "cross-text-connections",
+    "difficulty": "hard",
+    "passage": "Text 1\nAnalyzing data from 2020, economist Priya Rao concluded that remote work substantially reduces productivity, citing declines in output per hour across several industries.\n\nText 2\nStudies conducted between 2022 and 2024, after firms had adapted their tools and routines, generally find that remote work has neutral or modestly positive effects on productivity. Researchers caution that data gathered during the abrupt disruptions of 2020 may reflect the circumstances of that year rather than remote work itself.",
+    "question": "Based on the texts, how would the researchers described in Text 2 most likely respond to Rao's conclusion?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "They would caution that it rests on data collected under unusual conditions that may not reflect remote work's typical effects."
+      },
+      {
+        "id": "B",
+        "text": "They would endorse it, since later studies confirmed the declines Rao identified."
+      },
+      {
+        "id": "C",
+        "text": "They would argue that productivity cannot be measured in any meaningful way."
+      },
+      {
+        "id": "D",
+        "text": "They would object that Rao studied too few industries to draw any conclusion."
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. Text 2 explicitly cautions that 2020 data may reflect that year's disruptions rather than remote work itself, and Rao's conclusion is based on 2020 data. So the Text 2 researchers would question whether her data generalize. Choice B is wrong because the later studies found neutral or positive effects, not the declines Rao reported. Choice C is wrong because the Text 2 researchers measure productivity themselves, so they clearly believe it can be measured. Choice D is wrong because Text 2's objection concerns when the data were collected, not how many industries were studied."
+  },
+  {
+    "id": "rw-0008",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "central-ideas-and-details",
+    "difficulty": "easy",
+    "passage": "When a honeybee locates a rich source of nectar, it returns to the hive and performs a waggle dance. The angle of the dance relative to vertical communicates the direction of the flowers relative to the sun, and the duration of the waggle communicates the distance. Other bees read these signals and fly to the source without having seen it themselves.",
+    "question": "Which choice best states the main idea of the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "Honeybees are unable to find nectar without direct sunlight."
+      },
+      {
+        "id": "B",
+        "text": "Honeybees use a dance to convey the location of food to other members of the hive."
+      },
+      {
+        "id": "C",
+        "text": "The waggle dance is primarily a courtship behavior."
+      },
+      {
+        "id": "D",
+        "text": "Bees that watch the dance must still search randomly for flowers."
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. Every sentence supports one point: the dance encodes direction and distance, and other bees use it to find the food. That is the central idea. Choice A is wrong because the sun is a reference point for the dance's angle, and the text never says bees cannot find nectar without sunlight. Choice C is wrong because the dance is about food, not courtship. Choice D directly contradicts the last sentence, which says bees fly to the source without having seen it."
+  },
+  {
+    "id": "rw-0009",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "central-ideas-and-details",
+    "difficulty": "medium",
+    "passage": "Over a career spanning four decades, novelist Ida Okafor published detective fiction, historical epics, a celebrated collection of ghost stories, and a trilogy of speculative novels set on a terraformed Mars. Critics who tried to place her within a single tradition invariably struggled; the only constant across her books, one reviewer noted, was her refusal to repeat herself.",
+    "question": "Which choice best states the main idea of the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "Okafor's detective fiction was more successful than her other work."
+      },
+      {
+        "id": "B",
+        "text": "Critics uniformly dismissed Okafor's later novels."
+      },
+      {
+        "id": "C",
+        "text": "Okafor returned to the same themes throughout her career."
+      },
+      {
+        "id": "D",
+        "text": "Okafor's work is difficult to categorize because she wrote across many different genres."
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The text lists four distinct genres Okafor worked in and states that critics struggled to place her in a single tradition, which together make the point that her range defies categorization. Choice A is wrong because the text never compares the success of her genres. Choice B is wrong because critics struggled to categorize her, not to appreciate her; nothing indicates dismissal. Choice C is wrong because the reviewer's remark that she refused to repeat herself says the opposite."
+  },
+  {
+    "id": "rw-0010",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "central-ideas-and-details",
+    "difficulty": "medium",
+    "passage": "Before restoring the century-old truss bridge, the engineering team first documented every joint and member with laser scans, creating a precise digital model. Only after this record was complete did workers begin removing corroded rivets, and each removed component was catalogued against the model so that replacements could be fabricated to the original specifications.",
+    "question": "According to the text, what did the engineering team do before removing any components from the bridge?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "They fabricated replacement rivets to the original specifications."
+      },
+      {
+        "id": "B",
+        "text": "They catalogued the corroded components."
+      },
+      {
+        "id": "C",
+        "text": "They created a detailed digital model of the bridge using laser scans."
+      },
+      {
+        "id": "D",
+        "text": "They strengthened the bridge's foundations."
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The text states that the team 'first documented every joint and member with laser scans, creating a precise digital model,' and that removal began 'only after this record was complete.' Choice A is wrong because fabrication of replacements is described as happening after components were removed and catalogued. Choice B is wrong because cataloguing happened as components were removed, not before. Choice D is wrong because foundations are never mentioned in the text."
+  },
+  {
+    "id": "rw-0011",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "command-of-evidence-textual",
+    "difficulty": "medium",
+    "passage": "Urban birds often live amid constant low-frequency noise from traffic. Ornithologist Sofia Marek hypothesizes that some city songbirds have shifted their songs to higher pitches because higher-frequency sounds are less likely to be masked by the low rumble of vehicles.",
+    "question": "Which finding, if true, would most directly support Marek's hypothesis?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "City songbirds sing more frequently at dawn than forest songbirds do."
+      },
+      {
+        "id": "B",
+        "text": "Songbirds of the same species sing at higher average pitches near busy roads than in quiet parks."
+      },
+      {
+        "id": "C",
+        "text": "Low-frequency traffic noise has increased in most cities over the past decade."
+      },
+      {
+        "id": "D",
+        "text": "Songbirds near busy roads sing at lower average pitches than songbirds in quiet parks."
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. Marek's hypothesis predicts that birds exposed to more traffic noise will sing at higher pitches. Finding higher pitches near busy roads than in quiet parks, within the same species, is exactly the pattern the hypothesis predicts. Choice A is wrong because singing more often at dawn concerns timing, not pitch. Choice C is wrong because more traffic noise existing says nothing about how birds responded to it. Choice D is wrong because it is the opposite of the predicted pattern and would undermine the hypothesis."
+  },
+  {
+    "id": "rw-0012",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "command-of-evidence-textual",
+    "difficulty": "hard",
+    "passage": "Lena Marsh was a fictional poet celebrated for verses about crowds, elections, and public squares. Literary scholars have argued that in her final collection, Marsh turned away from public subjects and toward private memory.",
+    "question": "Which quotation from Marsh's final collection most directly illustrates the scholars' claim?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "\"I shut the door on the parade outside / and count the summers stored in my mother's kitchen.\""
+      },
+      {
+        "id": "B",
+        "text": "\"The city roars its verdict from the square, / and I will add my voice until it cracks.\""
+      },
+      {
+        "id": "C",
+        "text": "\"Mountains do not remember us; they hold / no grudge, no grief, no name.\""
+      },
+      {
+        "id": "D",
+        "text": "\"Let the senators tremble when the ballots fall, / for every hand that counts them is our own.\""
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The speaker literally shuts out a public event (the parade) and turns to a private, remembered domestic scene (summers in her mother's kitchen), which enacts the exact shift the scholars describe: away from public subjects, toward private memory. Choice B is wrong because it embraces public life in the square. Choice C is wrong because it is about nature's indifference, not the poet's private memory. Choice D is wrong because it is overtly political, the kind of public subject the scholars say she left behind."
+  },
+  {
+    "id": "rw-0013",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "command-of-evidence-quantitative",
+    "difficulty": "medium",
+    "passage": "A student is researching how patrons' use of the Riverside Public Library has changed over time. The student claims that patrons have been shifting away from visiting the library in person and toward borrowing materials digitally.",
+    "table": {
+      "title": "Riverside Public Library Usage",
+      "headers": [
+        "Year",
+        "In-person visits",
+        "Digital checkouts"
+      ],
+      "rows": [
+        [
+          "2019",
+          "12,000",
+          "3,100"
+        ],
+        [
+          "2021",
+          "9,400",
+          "6,800"
+        ],
+        [
+          "2023",
+          "8,500",
+          "9,200"
+        ]
+      ]
+    },
+    "question": "Which choice most effectively uses data from the table to support the student's claim?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "In-person visits rose between 2019 and 2023, while digital checkouts declined over the same period."
+      },
+      {
+        "id": "B",
+        "text": "Digital checkouts totaled 6,800 in 2021, which was fewer than the number of in-person visits that year."
+      },
+      {
+        "id": "C",
+        "text": "The library recorded 12,000 in-person visits in 2019, more than in any later year shown."
+      },
+      {
+        "id": "D",
+        "text": "In-person visits fell from 12,000 in 2019 to 8,500 in 2023, while digital checkouts rose from 3,100 to 9,200 over the same period."
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The claim has two parts: in-person use is falling and digital use is rising. Choice D accurately reports both trends from the table (12,000 down to 8,500; 3,100 up to 9,200), covering the full claim. Choice A is wrong because it misstates the data in both directions. Choice B is wrong because a single-year comparison shows no trend and does not support a claim about change over time. Choice C is wrong because it supports only the decline in visits and says nothing about digital checkouts, so it covers only half the claim."
+  },
+  {
+    "id": "rw-0014",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "inferences",
+    "difficulty": "medium",
+    "passage": "Many alpine plants survive winter beneath a blanket of snow, which insulates them from extreme cold. As winters warm, snow cover in some mountain ranges is thinning and melting earlier in the season. Counterintuitively, then, warmer winters may leave alpine plants _____",
+    "question": "Which choice most logically completes the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "entirely free from the risk of frost for the first time."
+      },
+      {
+        "id": "B",
+        "text": "more vulnerable to damage from cold, since they lose the insulating layer that once protected them."
+      },
+      {
+        "id": "C",
+        "text": "better insulated as air temperatures continue to rise."
+      },
+      {
+        "id": "D",
+        "text": "unable to photosynthesize during the summer months."
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. The logic chain is: snow insulates plants from cold; warming reduces snow; therefore plants lose insulation and are more exposed to cold. Choice B completes that chain and explains the word 'counterintuitively.' Choice A is wrong because losing insulation increases frost risk rather than eliminating it. Choice C is wrong because the insulation comes from snow, not from air temperature, and the snow is disappearing. Choice D is wrong because the text is about winter insulation and says nothing about summer photosynthesis."
+  },
+  {
+    "id": "rw-0015",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "inferences",
+    "difficulty": "medium",
+    "passage": "Secondhand bookstores depend on a steady supply of used books, which typically arrive when readers clear their shelves of physical copies they have finished. As more readers switch to e-books, they accumulate fewer physical volumes to resell. Store owners who once worried mainly about competition from online retailers may therefore find that their most pressing problem is _____",
+    "question": "Which choice most logically completes the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "attracting customers who prefer digital reading."
+      },
+      {
+        "id": "B",
+        "text": "finding enough storage space for donated books."
+      },
+      {
+        "id": "C",
+        "text": "acquiring enough inventory to keep their shelves stocked."
+      },
+      {
+        "id": "D",
+        "text": "negotiating lower rents for their storefronts."
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The text establishes that used bookstores depend on incoming used books and that e-book readers generate fewer of them. The logical consequence is a supply problem: not enough stock coming in. Choice A is wrong because the passage's logic concerns the supply of books, not the demand from customers. Choice B is wrong because fewer incoming books would create the opposite of a storage shortage. Choice D is wrong because rent is never mentioned and does not follow from the premises."
+  },
+  {
+    "id": "rw-0016",
+    "section": "reading-writing",
+    "domain": "information-and-ideas",
+    "skill": "inferences",
+    "difficulty": "hard",
+    "passage": "At several sites in the river valley, archaeologists found that new pottery styles appeared abruptly while house forms, burial practices, and tools remained unchanged for centuries. If the new styles had arrived with large groups of migrating people, researchers would expect these other aspects of material culture to change as well. The pattern instead suggests that _____",
+    "question": "Which choice most logically completes the text?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "the pottery styles spread through trade or imitation rather than through large-scale migration."
+      },
+      {
+        "id": "B",
+        "text": "the valley was abandoned and later resettled by an unrelated population."
+      },
+      {
+        "id": "C",
+        "text": "pottery was not used by the valley's original inhabitants."
+      },
+      {
+        "id": "D",
+        "text": "burial practices changed more quickly than pottery styles did."
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The text sets up a test: migration would change many aspects of material culture at once. Since only pottery changed, migration is unlikely, so the styles must have moved without people moving, through mechanisms like trade or imitation. Choice B is wrong because resettlement by a new population is a form of migration, which the evidence argues against. Choice C is wrong because new pottery styles replacing old ones implies pottery was already in use. Choice D contradicts the text, which says burial practices remained unchanged."
+  },
+  {
+    "id": "rw-0017",
+    "section": "reading-writing",
+    "domain": "standard-english-conventions",
+    "skill": "boundaries",
+    "difficulty": "easy",
+    "passage": "The comet will not return for another seventy _____ astronomers are already planning the instruments they will use to observe it.",
+    "question": "Which choice completes the text so that it conforms to the conventions of Standard English?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "years,"
+      },
+      {
+        "id": "B",
+        "text": "years"
+      },
+      {
+        "id": "C",
+        "text": "years, and,"
+      },
+      {
+        "id": "D",
+        "text": "years;"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The sentence joins two independent clauses ('The comet will not return...' and 'astronomers are already planning...'), and a semicolon is a standard way to join them. Choice A is wrong because a comma alone between two independent clauses creates a comma splice. Choice B is wrong because no punctuation at all creates a run-on sentence. Choice C is wrong because the comma after 'and' is ungrammatical; a coordinating conjunction should follow the comma directly, not be wrapped in commas."
+  },
+  {
+    "id": "rw-0018",
+    "section": "reading-writing",
+    "domain": "standard-english-conventions",
+    "skill": "boundaries",
+    "difficulty": "medium",
+    "passage": "The observatory, perched on a ridge well above the cloud _____ houses one of the largest telescopes in the hemisphere.",
+    "question": "Which choice completes the text so that it conforms to the conventions of Standard English?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "layer;"
+      },
+      {
+        "id": "B",
+        "text": "layer,"
+      },
+      {
+        "id": "C",
+        "text": "layer:"
+      },
+      {
+        "id": "D",
+        "text": "layer"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. The phrase 'perched on a ridge well above the cloud layer' is a nonessential modifier that was opened with a comma after 'observatory,' so it must be closed with a matching comma before the sentence's main verb 'houses.' Choice A is wrong because a semicolon must separate independent clauses, and 'houses one of the largest telescopes...' is not a complete clause on its own here. Choice C is wrong because a colon must follow a complete independent clause. Choice D is wrong because omitting the comma leaves the nonessential phrase unclosed."
+  },
+  {
+    "id": "rw-0019",
+    "section": "reading-writing",
+    "domain": "standard-english-conventions",
+    "skill": "boundaries",
+    "difficulty": "hard",
+    "passage": "The expedition packed everything its members would need for six months on the _____ dried food, fuel, medical supplies, and spare parts for the sledges.",
+    "question": "Which choice completes the text so that it conforms to the conventions of Standard English?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "ice;"
+      },
+      {
+        "id": "B",
+        "text": "ice"
+      },
+      {
+        "id": "C",
+        "text": "ice:"
+      },
+      {
+        "id": "D",
+        "text": "ice, and"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The clause before the blank is a complete independent clause, and what follows is a list that specifies 'everything its members would need.' A colon after an independent clause is the standard way to introduce such a list. Choice A is wrong because a semicolon must join two independent clauses, and the list is not a clause. Choice B is wrong because running the list directly into the sentence with no punctuation is confusing and nonstandard. Choice D is wrong because 'and' would need to connect grammatically parallel elements, and 'everything... and dried food, fuel...' is redundant and garbled."
+  },
+  {
+    "id": "rw-0020",
+    "section": "reading-writing",
+    "domain": "standard-english-conventions",
+    "skill": "form-structure-and-sense",
+    "difficulty": "medium",
+    "passage": "The collection of rare manuscripts, including several hand-drawn medieval maps, _____ housed in a climate-controlled vault beneath the library.",
+    "question": "Which choice completes the text so that it conforms to the conventions of Standard English?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "is"
+      },
+      {
+        "id": "B",
+        "text": "are"
+      },
+      {
+        "id": "C",
+        "text": "were"
+      },
+      {
+        "id": "D",
+        "text": "have been"
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The subject of the sentence is 'collection,' which is singular, so the verb must be the singular 'is.' The phrase 'of rare manuscripts, including several hand-drawn medieval maps' sits between the subject and the verb but does not change the subject. Choices B, C, and D are wrong because 'are,' 'were,' and 'have been' are all plural forms that would agree with 'manuscripts' or 'maps,' but neither of those nouns is the subject of the sentence."
+  },
+  {
+    "id": "rw-0021",
+    "section": "reading-writing",
+    "domain": "standard-english-conventions",
+    "skill": "form-structure-and-sense",
+    "difficulty": "hard",
+    "passage": "By the time the survey is published next year, the research team _____ acoustic data from the reef for more than a decade.",
+    "question": "Which choice completes the text so that it conforms to the conventions of Standard English?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "collects"
+      },
+      {
+        "id": "B",
+        "text": "will have been collecting"
+      },
+      {
+        "id": "C",
+        "text": "collected"
+      },
+      {
+        "id": "D",
+        "text": "is collecting"
+      }
+    ],
+    "correctAnswer": "B",
+    "explanation": "Choice B is correct. The phrase 'by the time the survey is published next year' sets a point in the future, and 'for more than a decade' describes an activity continuing up to that point. That combination requires the future perfect progressive: 'will have been collecting.' Choice A is wrong because the simple present 'collects' cannot express duration up to a future point. Choice C is wrong because the simple past 'collected' conflicts with the future time frame. Choice D is wrong because the present progressive 'is collecting' describes only the current moment, not a span ending in the future."
+  },
+  {
+    "id": "rw-0022",
+    "section": "reading-writing",
+    "domain": "expression-of-ideas",
+    "skill": "transitions",
+    "difficulty": "easy",
+    "passage": "Bamboo reaches harvestable size in three to five years, far faster than hardwood trees. _____, bamboo regenerates from its own root system after cutting, so it does not need to be replanted.",
+    "question": "Which choice completes the text with the most logical transition?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "However,"
+      },
+      {
+        "id": "B",
+        "text": "Instead,"
+      },
+      {
+        "id": "C",
+        "text": "For example,"
+      },
+      {
+        "id": "D",
+        "text": "Moreover,"
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. The first sentence gives one advantage of bamboo (fast growth) and the second sentence adds another advantage (regeneration without replanting). 'Moreover' signals exactly that kind of addition. Choice A is wrong because 'However' signals contrast, and the two sentences agree rather than conflict. Choice B is wrong because 'Instead' signals a replacement of one idea by another, which is not happening. Choice C is wrong because the second sentence is a new point, not an example of the first sentence's claim about growth speed."
+  },
+  {
+    "id": "rw-0023",
+    "section": "reading-writing",
+    "domain": "expression-of-ideas",
+    "skill": "transitions",
+    "difficulty": "medium",
+    "passage": "When it opened in 1975, the film was dismissed by critics as shallow entertainment and quickly disappeared from theaters. _____, it is now among the most closely studied works in its genre.",
+    "question": "Which choice completes the text with the most logical transition?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "Similarly,"
+      },
+      {
+        "id": "B",
+        "text": "In other words,"
+      },
+      {
+        "id": "C",
+        "text": "Nevertheless,"
+      },
+      {
+        "id": "D",
+        "text": "Accordingly,"
+      }
+    ],
+    "correctAnswer": "C",
+    "explanation": "Choice C is correct. The first sentence describes early dismissal and failure; the second describes present-day scholarly attention. These two situations contrast sharply, and 'Nevertheless' marks precisely that reversal. Choice A is wrong because 'Similarly' would require the two sentences to describe alike situations. Choice B is wrong because 'In other words' introduces a restatement, and the second sentence is new information, not a rephrasing. Choice D is wrong because 'Accordingly' signals that the second sentence follows logically from the first, but being studied today does not follow from being dismissed in 1975."
+  },
+  {
+    "id": "rw-0024",
+    "section": "reading-writing",
+    "domain": "expression-of-ideas",
+    "skill": "rhetorical-synthesis",
+    "difficulty": "medium",
+    "passage": "While researching a topic, a student has taken the following notes:\n- In 1900, engineers in Chicago reversed the flow of the Chicago River.\n- The project was intended to keep sewage out of Lake Michigan, the city's source of drinking water.\n- To accomplish the reversal, workers dug the 28-mile Sanitary and Ship Canal.\n- The canal was the largest earth-moving project in North America at the time.\n- Crews excavated more than 40 million cubic yards of soil and rock.",
+    "question": "The student wants to emphasize the scale of the engineering project. Which choice most effectively uses relevant information from the notes to accomplish this goal?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "To reverse the river, workers dug a 28-mile canal, excavating more than 40 million cubic yards of soil and rock in what was then North America's largest earth-moving project."
+      },
+      {
+        "id": "B",
+        "text": "The Chicago River was reversed in 1900 to protect the city's drinking water."
+      },
+      {
+        "id": "C",
+        "text": "Lake Michigan served as Chicago's source of drinking water in 1900."
+      },
+      {
+        "id": "D",
+        "text": "Engineers hoped that reversing the river would keep sewage out of Lake Michigan."
+      }
+    ],
+    "correctAnswer": "A",
+    "explanation": "Choice A is correct. The goal is to emphasize scale, and this choice assembles all the size-related facts from the notes: the 28-mile length, the 40 million cubic yards excavated, and the project's status as the largest of its kind in North America. Choice B is wrong because it states the purpose and date but conveys nothing about size. Choice C is wrong because it is background about the lake, not the project. Choice D is wrong because it describes the engineers' motive, which does not communicate scale."
+  },
+  {
+    "id": "rw-0025",
+    "section": "reading-writing",
+    "domain": "expression-of-ideas",
+    "skill": "rhetorical-synthesis",
+    "difficulty": "medium",
+    "passage": "While researching a topic, a student has taken the following notes:\n- Coral reefs get their color from algae living inside coral tissue.\n- When water is too warm, corals expel the algae and turn white, an event called bleaching.\n- Marine biologist Dr. Keisha Boyd studies bleaching on Caribbean reefs.\n- Boyd's 2024 study tracked 60 reef sites over five years.\n- The study found that reefs near cooler deep-water currents recovered faster.",
+    "question": "The student wants to introduce Boyd's study to an audience unfamiliar with coral bleaching. Which choice most effectively uses relevant information from the notes to accomplish this goal?",
+    "format": "mc",
+    "options": [
+      {
+        "id": "A",
+        "text": "Boyd's study tracked 60 reef sites over a period of five years."
+      },
+      {
+        "id": "B",
+        "text": "Reefs near cooler deep-water currents recovered from bleaching faster than other reefs did."
+      },
+      {
+        "id": "C",
+        "text": "Coral reefs get their color from algae that live inside coral tissue."
+      },
+      {
+        "id": "D",
+        "text": "In a 2024 study of Caribbean reefs, marine biologist Keisha Boyd examined coral bleaching, the whitening that occurs when overheated corals expel the algae that give them their color."
+      }
+    ],
+    "correctAnswer": "D",
+    "explanation": "Choice D is correct. An unfamiliar audience needs both an introduction to the study (who, when, where) and a definition of bleaching. This choice supplies both: it names Boyd and her 2024 Caribbean study and defines bleaching in plain terms. Choice A is wrong because it gives methodology without ever explaining what bleaching is. Choice B is wrong because it reports a finding while assuming the audience already understands bleaching and the study. Choice C is wrong because it defines the background fact but never mentions Boyd or her study, so it fails to introduce the study at all."
+  }
+]
