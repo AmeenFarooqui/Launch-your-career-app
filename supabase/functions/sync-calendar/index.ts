@@ -55,14 +55,24 @@ Deno.serve(safe(async (req) => {
       // Lease first, THEN re-read the row: it may have changed since it was claimed.
       acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
       fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
-      reconcile: async (booking: SyncableBooking & { counselor_id?: string }) => {
+      reconcile: async (booking: SyncableBooking & { counselor_id?: string }, lease: string) => {
         const access = await accessFor(booking.counselor_id as string);
         return await reconcileBooking(booking, {
           getEvent: (id) => getCalendarEvent(access, "primary", id),
           patchEvent: (id, patch, etag) => patchCalendarEvent(access, "primary", id, patch, undefined, etag),
           deleteEvent: (id) => deleteCalendarEvent(access, "primary", id),
-          discardMeetLink: async (bookingId) => {
-            await admin.from("bookings").update({ meet_link: null }).eq("id", bookingId);
+          // Conditional on OUR lease and on the link we read: a delayed worker must not wipe a link a
+          // newer owner has stored, and a clear that matched nothing must stop the run.
+          discardMeetLink: async (b) => {
+            const { data, error: clearError } = await admin
+              .from("bookings")
+              .update({ meet_link: null })
+              .eq("id", b.id)
+              .eq("sync_lease_id", lease)
+              .eq("meet_link", b.meet_link as string)
+              .select("id");
+            if (clearError) throw new Error(`Could not clear the old Meet link: ${clearError.message}`);
+            if (!data?.length) throw new Error("Could not clear the old Meet link: the booking changed or the lease was lost");
           },
           createEvent: async (b) => {
             // The addresses recorded when the booking was reserved, never the editable profile.

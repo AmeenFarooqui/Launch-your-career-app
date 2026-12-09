@@ -6,6 +6,15 @@ insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'c1@example.com');
 insert into public.counselors (id, approved, calendar_connected) values ('00000000-0000-0000-0000-0000000000c1', true, true);
 
+-- Acknowledges as whoever holds (or just took) the lease; for tests that are not about lease ownership.
+create function pg_temp.ack(p_booking uuid, p_start timestamptz, p_end timestamptz, p_status text, p_link text default null)
+returns boolean language plpgsql as $$
+declare l uuid;
+begin
+  l := public.acquire_sync_lease(p_booking, 60);
+  if l is null then select sync_lease_id into l from public.bookings where id = p_booking; end if;
+  return public.mark_booking_synced(p_booking, p_start, p_end, p_status, p_link, l);
+end $$;
 do $$
 declare
   s1 constant uuid := '00000000-0000-0000-0000-0000000000a1';
@@ -34,25 +43,25 @@ begin
   moved2 := public.reschedule_booking_row(b.id, s1, base + interval '2 days', base + interval '2 days 30 minutes');
 
   -- the finished sync of the OLDER change must not clear the newer one
-  r := public.mark_booking_synced(b.id, moved1.start_time, moved1.end_time, 'confirmed');
+  r := pg_temp.ack(b.id, moved1.start_time, moved1.end_time, 'confirmed');
   assert r = false, 'stale sync is ignored';
   assert (select sync_status from public.bookings where id = b.id) = 'pending', 'still pending after stale sync';
-  r := public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'confirmed');
+  r := pg_temp.ack(b.id, moved2.start_time, moved2.end_time, 'confirmed');
   assert r = true, 'current sync is accepted';
   assert (select sync_status from public.bookings where id = b.id) = 'synced', 'synced after current sync';
 
   -- a LATE acknowledgement for the older change (its Google write landed after the newer one) means
   -- Google may now hold the old time: the booking must go back to pending so the worker repairs it
-  r := public.mark_booking_synced(b.id, moved1.start_time, moved1.end_time, 'confirmed');
+  r := pg_temp.ack(b.id, moved1.start_time, moved1.end_time, 'confirmed');
   assert r = false, 'late old acknowledgement is rejected';
   assert (select sync_status from public.bookings where id = b.id) = 'pending', 'and the booking is re-queued';
   assert (select sync_next_at from public.bookings where id = b.id) <= now(), 'and is due immediately';
-  perform public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'confirmed');
+  perform pg_temp.ack(b.id, moved2.start_time, moved2.end_time, 'confirmed');
 
   -- cancelling then syncing the deletion
   update public.bookings set status = 'cancelled', sync_status = 'pending', sync_attempts = 0, sync_next_at = now() where id = b.id;
-  assert public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'confirmed') = false, 'a stale "confirmed" sync cannot clear a cancel';
-  assert public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'cancelled') = true, 'cancel sync accepted';
+  assert pg_temp.ack(b.id, moved2.start_time, moved2.end_time, 'confirmed') = false, 'a stale "confirmed" sync cannot clear a cancel';
+  assert pg_temp.ack(b.id, moved2.start_time, moved2.end_time, 'cancelled') = true, 'cancel sync accepted';
 
   -- claiming: due rows are returned once, then pushed into the future with a backoff
   update public.bookings set sync_next_at = now() where google_event_id = 'e2';

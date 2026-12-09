@@ -198,7 +198,7 @@ Deno.test("reconcileBooking - a recreated event DISCARDS the old stored link, so
     return Promise.resolve({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } });
   };
   await assertRejects(() => reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, run1.api));
-  assertEquals(run1.calls, ["get", "create", "discard"]); // the old link belonged to the deleted event
+  assertEquals(run1.calls, ["get", "discard", "create"]); // the old link belonged to the deleted event; dropped BEFORE recreating
 
   // run 2: the database now holds no link; the event exists but STILL has none -> must keep retrying
   const run2 = fakeApi({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } });
@@ -207,4 +207,25 @@ Deno.test("reconcileBooking - a recreated event DISCARDS the old stored link, so
   // run 3: the new link appears
   const run3 = fakeApi({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time }, hangoutLink: "https://meet.example/new" });
   assertEquals(await reconcileBooking({ ...booking, meet_link: null }, run3.api), { meet_link: "https://meet.example/new" });
+});
+Deno.test("reconcileBooking - if the old link cannot be cleared, nothing is recreated and the run fails (retried later)", async () => {
+  const { api, calls } = fakeApi(null);
+  api.discardMeetLink = () => {
+    calls.push("discard");
+    return Promise.reject(new Error("lease was lost; the link was not cleared"));
+  };
+  await assertRejects(() => reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, api));
+  assertEquals(calls, ["get", "discard"]); // no create: nothing changed, so a retry starts from the same state
+});
+
+Deno.test("syncOne - hands the lease it holds to the reconcile step", async () => {
+  let seen: string | undefined;
+  const { deps } = syncDeps({
+    reconcile: (_b: unknown, lease?: string) => {
+      seen = lease;
+      return Promise.resolve({});
+    },
+  } as never);
+  await syncOne({ id: "b1" }, deps);
+  assertEquals(seen, "lease-1");
 });

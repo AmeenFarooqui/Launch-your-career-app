@@ -4,8 +4,9 @@ export interface SyncApi {
   createEvent(booking: SyncableBooking): Promise<Record<string, any>>;
   patchEvent(eventId: string, patch: Record<string, unknown>, etag?: string): Promise<Record<string, any>>;
   deleteEvent(eventId: string): Promise<void>;
-  // Forget the stored Meet link: it belonged to an event that no longer exists.
-  discardMeetLink(bookingId: string): Promise<void>;
+  // Forget the stored Meet link (it belonged to an event that no longer exists). Must throw if the
+  // link could not be cleared, so nothing proceeds on the assumption that it was.
+  discardMeetLink(booking: SyncableBooking): Promise<void>;
 }
 
 export interface SyncableBooking {
@@ -54,11 +55,12 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
   let recreated = false;
   if (!event) {
     // The booking was reserved but the request that should have created the event died.
+    // The stored link (if any) belonged to the deleted event. Drop it BEFORE recreating: if the clear
+    // fails we stop with nothing changed, and if the new event has no link yet the retry sees no stored
+    // link and keeps waiting instead of mistaking the old link for current.
+    if (booking.meet_link) await api.discardMeetLink(booking);
     event = await api.createEvent(booking);
     recreated = true;
-    // The stored link (if any) belonged to the deleted event. Drop it NOW: if the new event has no
-    // link yet this run will fail and be retried, and a retry must not mistake the old link for current.
-    if (booking.meet_link) await api.discardMeetLink(booking.id);
   } else if (
     // Only patch when the times differ: a patch makes Google email every attendee.
     !sameInstant(event.start?.dateTime, booking.start_time) ||
@@ -91,7 +93,7 @@ export async function syncOne(
   deps: {
     acquireLease(): Promise<string | null>;
     fetchCurrent(): Promise<(SyncableBooking & { sync_status: string }) | null>;
-    reconcile(booking: SyncableBooking): Promise<{ meet_link?: string }>;
+    reconcile(booking: SyncableBooking, lease: string): Promise<{ meet_link?: string }>;
     acknowledge(booking: SyncableBooking, meetLink: string | null, lease: string): Promise<boolean>;
     releaseLease(lease: string): Promise<void>;
     recordError(message: string, lease: string): Promise<void>;
@@ -105,7 +107,7 @@ export async function syncOne(
       await deps.releaseLease(lease);
       return "skipped";
     }
-    const result = await deps.reconcile(current);
+    const result = await deps.reconcile(current, lease);
     const acknowledged = await deps.acknowledge(current, result.meet_link ?? null, lease);
     return acknowledged ? "synced" : "requeued";
   } catch (err) {

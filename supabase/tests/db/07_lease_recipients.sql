@@ -8,6 +8,15 @@ insert into public.counselors (id, approved, calendar_connected) values ('000000
 update public.profiles set email = 'student@example.com', guardian_email = 'guardian@example.com'
   where id = '00000000-0000-0000-0000-0000000000a1';
 
+-- Acknowledges as whoever holds (or just took) the lease; for tests that are not about lease ownership.
+create function pg_temp.ack(p_booking uuid, p_start timestamptz, p_end timestamptz, p_status text, p_link text default null)
+returns boolean language plpgsql as $$
+declare l uuid;
+begin
+  l := public.acquire_sync_lease(p_booking, 60);
+  if l is null then select sync_lease_id into l from public.bookings where id = p_booking; end if;
+  return public.mark_booking_synced(p_booking, p_start, p_end, p_status, p_link, l);
+end $$;
 do $$
 declare
   s1 constant uuid := '00000000-0000-0000-0000-0000000000a1';
@@ -57,6 +66,13 @@ begin
   assert lease_a is not null, 'free after the owner releases';
   perform public.release_sync_lease(b.id, lease_a);
 
+  -- a caller with NO lease id is rejected, even when the stored lease has expired but still names an owner
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  update public.bookings set sync_lease_until = now() - interval '1 second' where id = b.id;
+  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', null, null);
+  assert r = false, 'an acknowledgement without a lease id is rejected';
+  perform public.release_sync_lease(b.id, lease_a);
+
   -- an expired lease that NOBODY took over may still be used to acknowledge
   lease_a := public.acquire_sync_lease(b.id, 60);
   update public.bookings set sync_lease_until = now() - interval '1 second' where id = b.id;
@@ -85,9 +101,9 @@ begin
   assert (select sync_status from public.bookings where id = b.id) = 'pending', 'and re-queues the booking';
 
   -- ---- a newly learned Meet link replaces an old one (the event was recreated) ----
-  perform public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', 'https://meet.example/new');
+  perform pg_temp.ack(b.id, b.start_time, b.end_time, 'confirmed', 'https://meet.example/new');
   assert (select meet_link from public.bookings where id = b.id) = 'https://meet.example/new', 'new link replaces the old one';
-  perform public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed');
+  perform pg_temp.ack(b.id, b.start_time, b.end_time, 'confirmed');
   assert (select meet_link from public.bookings where id = b.id) = 'https://meet.example/new', 'no link supplied keeps the stored one';
 
   -- ---- permissions ----
