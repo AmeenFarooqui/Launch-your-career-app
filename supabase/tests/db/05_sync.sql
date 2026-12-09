@@ -21,7 +21,9 @@ begin
   b := public.reserve_booking(s1, c1, base, base + interval '30 minutes', 'https://meet.example/x', 'e1');
   assert b.sync_status = 'synced' and b.sync_attempts = 0, 'booking with a link starts synced';
   b := public.reserve_booking(s1, c1, base + interval '2 hours', base + interval '2 hours 30 minutes', null, 'e2');
-  assert b.sync_status = 'pending' and b.sync_next_at <= now(), 'booking without a link starts pending';
+  assert b.sync_status = 'pending', 'booking without a link starts pending';
+  -- the request that is creating the calendar event gets a grace period before the worker looks at it
+  assert b.sync_next_at > now() + interval '1 minute', 'new pending booking is not claimable immediately';
   select * into b from public.bookings where google_event_id = 'e1';
 
   -- a reschedule marks the booking pending so a Google failure can be retried
@@ -39,12 +41,21 @@ begin
   assert r = true, 'current sync is accepted';
   assert (select sync_status from public.bookings where id = b.id) = 'synced', 'synced after current sync';
 
+  -- a LATE acknowledgement for the older change (its Google write landed after the newer one) means
+  -- Google may now hold the old time: the booking must go back to pending so the worker repairs it
+  r := public.mark_booking_synced(b.id, moved1.start_time, moved1.end_time, 'confirmed');
+  assert r = false, 'late old acknowledgement is rejected';
+  assert (select sync_status from public.bookings where id = b.id) = 'pending', 'and the booking is re-queued';
+  assert (select sync_next_at from public.bookings where id = b.id) <= now(), 'and is due immediately';
+  perform public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'confirmed');
+
   -- cancelling then syncing the deletion
   update public.bookings set status = 'cancelled', sync_status = 'pending', sync_attempts = 0, sync_next_at = now() where id = b.id;
   assert public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'confirmed') = false, 'a stale "confirmed" sync cannot clear a cancel';
   assert public.mark_booking_synced(b.id, moved2.start_time, moved2.end_time, 'cancelled') = true, 'cancel sync accepted';
 
   -- claiming: due rows are returned once, then pushed into the future with a backoff
+  update public.bookings set sync_next_at = now() where google_event_id = 'e2';
   select count(*) into claimed from public.claim_pending_syncs(10);
   assert claimed = 1, format('exactly the no-link booking is due, got %s', claimed);
   select count(*) into claimed from public.claim_pending_syncs(10);
@@ -59,9 +70,9 @@ begin
 
   -- only the service role may use these
   assert not has_function_privilege('authenticated', 'public.claim_pending_syncs(integer)', 'execute'), 'claim: authenticated blocked';
-  assert not has_function_privilege('anon', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text)', 'execute'), 'mark: anon blocked';
+  assert not has_function_privilege('anon', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text)', 'execute'), 'mark: anon blocked';
   assert has_function_privilege('service_role', 'public.claim_pending_syncs(integer)', 'execute'), 'claim: service_role allowed';
-  assert has_function_privilege('service_role', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text)', 'execute'), 'mark: service_role allowed';
+  assert has_function_privilege('service_role', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text)', 'execute'), 'mark: service_role allowed';
 end $$;
 
 rollback;
