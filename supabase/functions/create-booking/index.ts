@@ -64,6 +64,10 @@ Deno.serve(safe(async (req) => {
   if (tokenRowError || !tokenRow) throw new HttpError(404, "Counselor is not bookable");
 
   const google = await getGoogleAccess(tokenRow.refresh_token);
+  // The invite's account must be known BEFORE anything is sent, and recorded exactly. Without it,
+  // reserve_booking would fall back to the CURRENT token row, which a reconnect can change between
+  // here and the reservation: the booking would name B while this request sends from A.
+  if (!google.accountId) throw new HttpError(409, "This counselor needs to reconnect Google Calendar");
   const accessToken = google.accessToken;
   await requireOpenSlot(accessToken, counselor, start_time, duration_minutes);
 

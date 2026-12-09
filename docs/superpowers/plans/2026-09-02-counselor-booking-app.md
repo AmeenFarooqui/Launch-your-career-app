@@ -969,20 +969,31 @@ test("a CHANGED address is saved and the codes go to the new addresses", async (
   expect(sendEmailCode).not.toHaveBeenCalledWith("guardian", "old-guardian@example.com");
 });
 
-test("a wrong code books nothing and says so", async () => {
-  createBooking.mockRejectedValueOnce(unverified());
+test("a wrong guardian code books nothing; correcting it does not resubmit the used student code", async () => {
+  createBooking.mockRejectedValueOnce(unverified()).mockResolvedValueOnce({ id: "b1" });
   sendEmailCode.mockResolvedValue(undefined);
-  verifyEmailCode.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("That code is not right"));
+  verifyEmailCode
+    .mockResolvedValueOnce(undefined) // student code: accepted (and now used up)
+    .mockRejectedValueOnce(new Error("That code is not right")) // guardian code: mistyped
+    .mockResolvedValueOnce(undefined); // guardian code: corrected
   await openSlot({ email: null, guardian_email: null });
 
   await waitFor(() => expect(screen.getByText("Before you book")).toBeTruthy());
   fireEvent.changeText(screen.getByPlaceholderText("you@example.com"), "student@example.com");
   fireEvent.changeText(screen.getByPlaceholderText("guardian@example.com"), "guardian@example.com");
   fireEvent.press(screen.getByText("Send codes"));
-  await enterCodes();
+  await enterCodes("111111", "999999");
 
   await waitFor(() => expect(screen.getByText("That code is not right")).toBeTruthy());
   expect(createBooking).toHaveBeenCalledTimes(1); // only the first, refused attempt
+
+  fireEvent.changeText(screen.getByPlaceholderText("Code sent to your guardian"), "222222");
+  fireEvent.press(screen.getByText("Verify and book"));
+
+  await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+  expect(verifyEmailCode).toHaveBeenCalledTimes(3);
+  expect(verifyEmailCode.mock.calls.filter(([who]) => who === "student")).toHaveLength(1);
+  expect(verifyEmailCode).toHaveBeenLastCalledWith("guardian", "guardian@example.com", "222222");
 });
 
 test("the contact modal rejects a guardian email identical to the student's", async () => {
@@ -1044,6 +1055,7 @@ export default function CounselorDetailScreen() {
   const [step, setStep] = useState("emails"); // "emails" then "codes"
   const [studentCode, setStudentCode] = useState("");
   const [guardianCode, setGuardianCode] = useState("");
+  const [verified, setVerified] = useState({ student: null, guardian: null }); // the exact address each code proved
 
   useEffect(() => {
     getCounselor(id).then(setCounselor);
@@ -1084,6 +1096,7 @@ export default function CounselorDetailScreen() {
     setStep("emails");
     setStudentCode("");
     setGuardianCode("");
+    setVerified({ student: null, guardian: null });
     setContactError(null);
     setPendingSlot(slot);
     setShowContactModal(true);
@@ -1108,9 +1121,17 @@ export default function CounselorDetailScreen() {
 
   const verifyAndBook = async () => {
     setContactError(null);
+    // Codes are single use: never resubmit one that already succeeded. Keyed by the exact address,
+    // so changing an address makes it need its own code again.
     try {
-      await verifyEmailCode("student", email.trim(), studentCode.trim());
-      await verifyEmailCode("guardian", guardianEmail.trim(), guardianCode.trim());
+      if (verified.student !== email.trim()) {
+        await verifyEmailCode("student", email.trim(), studentCode.trim());
+        setVerified((v) => ({ ...v, student: email.trim() }));
+      }
+      if (verified.guardian !== guardianEmail.trim()) {
+        await verifyEmailCode("guardian", guardianEmail.trim(), guardianCode.trim());
+        setVerified((v) => ({ ...v, guardian: guardianEmail.trim() }));
+      }
     } catch (error) {
       setContactError(error.message);
       return;

@@ -516,6 +516,23 @@ try {
     eq((await eventOf(row.google_event_id)).deleted, true, "and A's invite is really deleted");
   });
 
+  await test("a booking is refused when Google does not name the account, so nothing is sent or bound to a guessed account", async () => {
+    // A stored token whose refresh answer has no id_token (acts as A), while the token row still names
+    // an account: the old fallback would have bound the booking to whatever the row said at reservation.
+    await connectGoogle("no-openid");
+    try {
+      const day = pickOnDistinctDays(slots30, 12)[11];
+      const before = (await gstate()).events.length;
+      const bookingsBefore = (await bookings()).length;
+      const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+      eq(r.status, 409, `refused (${JSON.stringify(r.body)})`);
+      eq((await gstate()).events.length, before, "no invite was sent");
+      eq((await bookings()).length, bookingsBefore, "no booking was reserved");
+    } finally {
+      await connectGoogle("good");
+    }
+  });
+
   await test("a token without an account (no openid scope) cannot be saved", async () => {
     const r = await call("save-calendar-token", { refresh_token: "no-openid" }, TOKEN);
     eq(r.status, 400, `status (${JSON.stringify(r.body)})`);
