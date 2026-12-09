@@ -95,6 +95,18 @@ describe.each([
     expect(problems).toEqual([]);
   });
 
+  test("the keyed answer reads cleanly in the blank, with no doubled punctuation", () => {
+    // e.g. a blank followed by a comma while the choice already ends in a comma gives "Moreover,, bamboo"
+    const doubled = items
+      .filter((q) => q.format === "mc" && q.passage && q.passage.includes("_____"))
+      .filter((q) => {
+        const filled = q.passage.replace("_____", q.options.find((o) => o.id === q.correctAnswer).text);
+        return /([,;:.])\s*\1|,\s*[;:.]|[;:.]\s*,/.test(filled);
+      })
+      .map((q) => q.id);
+    expect(doubled).toEqual([]);
+  });
+
   test("answer positions are balanced, so guessing one letter does not win", () => {
     const mc = items.filter((q) => q.format === "mc");
     for (const letter of LETTERS) {
