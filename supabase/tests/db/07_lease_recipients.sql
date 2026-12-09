@@ -1,4 +1,4 @@
--- Per-booking Google write lease, reservation-bound recipients, and link replacement.
+-- Per-booking Google write lease (with an owner), reservation-bound recipients, link replacement.
 begin;
 
 insert into auth.users (id, instance_id, aud, role, email) values
@@ -16,46 +16,65 @@ declare
   b public.bookings;
   r boolean;
   n integer;
+  lease_a uuid;
+  lease_b uuid;
 begin
   b := public.reserve_booking(s1, c1, base, base + interval '30 minutes', 'https://meet.example/x', 'e1');
 
-  -- ---- recipients are frozen at reservation time ----
+  -- ---- recipients are frozen at reservation time, and new ones are confirmed ----
   assert (select student_email from public.booking_recipients where booking_id = b.id) = 'student@example.com', 'student address stored';
   assert (select guardian_email from public.booking_recipients where booking_id = b.id) = 'guardian@example.com', 'guardian address stored';
+  assert (select confirmed from public.booking_recipients where booking_id = b.id) = true, 'recipients of a new booking are confirmed';
   update public.profiles set email = 'changed@example.com', guardian_email = 'stranger@example.com' where id = s1;
   assert (select student_email from public.booking_recipients where booking_id = b.id) = 'student@example.com', 'a later profile edit does not change the recipients';
   assert (select guardian_email from public.booking_recipients where booking_id = b.id) = 'guardian@example.com', 'nor the guardian';
-
-  -- clients cannot read them (no policy; ordinary roles have no privileges)
   assert not has_table_privilege('authenticated', 'public.booking_recipients', 'select'), 'authenticated cannot read recipients';
   assert not has_table_privilege('anon', 'public.booking_recipients', 'select'), 'anon cannot read recipients';
 
-  -- ---- lease: one writer at a time ----
-  assert public.acquire_sync_lease(b.id, 60) = true, 'first writer gets the lease';
-  assert public.acquire_sync_lease(b.id, 60) = false, 'second writer is refused while it is held';
-  perform public.release_sync_lease(b.id);
-  assert public.acquire_sync_lease(b.id, 60) = true, 'free again after release';
+  -- ---- the lease has an OWNER ----
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  assert lease_a is not null, 'first writer gets a lease id';
+  assert public.acquire_sync_lease(b.id, 60) is null, 'second writer is refused while it is held';
+
+  -- A stalls; its lease expires; B takes over
   update public.bookings set sync_lease_until = now() - interval '1 second' where id = b.id;
-  assert public.acquire_sync_lease(b.id, 60) = true, 'an expired lease can be taken over';
+  lease_b := public.acquire_sync_lease(b.id, 60);
+  assert lease_b is not null and lease_b <> lease_a, 'B gets a different lease id after A expired';
+
+  -- A wakes up and tries to release / acknowledge: that must not disturb B
+  perform public.release_sync_lease(b.id, lease_a);
+  assert (select sync_lease_until from public.bookings where id = b.id) > now(), 'A releasing with its old id leaves B''s lease in place';
+  assert public.acquire_sync_lease(b.id, 60) is null, 'so a third writer is still kept out';
+  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', null, lease_a);
+  assert r = true, 'A''s acknowledgement of a state that really matches is still accepted';
+  assert (select sync_lease_until from public.bookings where id = b.id) > now(), 'but it does not clear B''s lease either';
+  assert public.acquire_sync_lease(b.id, 60) is null, 'still held by B';
+
+  -- B releasing with its own id frees it
+  perform public.release_sync_lease(b.id, lease_b);
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  assert lease_a is not null, 'free after the owner releases';
+  perform public.release_sync_lease(b.id, lease_a);
 
   -- the worker does not claim a leased row
   update public.bookings set sync_status = 'pending', sync_attempts = 0, sync_next_at = now() where id = b.id;
+  lease_a := public.acquire_sync_lease(b.id, 60);
   select count(*) into n from public.claim_pending_syncs(10);
   assert n = 0, 'leased booking is not claimed';
-  perform public.release_sync_lease(b.id);
+  perform public.release_sync_lease(b.id, lease_a);
   select count(*) into n from public.claim_pending_syncs(10);
   assert n = 1, 'unleased due booking is claimed';
 
-  -- ---- acknowledging clears the lease, on success and on a stale mismatch ----
+  -- ---- acknowledging clears the OWNER's lease, on success and on a stale mismatch ----
   update public.bookings set sync_next_at = now() where id = b.id;
-  perform public.acquire_sync_lease(b.id, 60);
-  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed');
-  assert r = true and (select sync_lease_until from public.bookings where id = b.id) is null, 'success clears the lease';
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', null, lease_a);
+  assert r = true and (select sync_lease_until from public.bookings where id = b.id) is null, 'success clears the owner''s lease';
 
-  perform public.acquire_sync_lease(b.id, 60);
-  r := public.mark_booking_synced(b.id, b.start_time + interval '1 day', b.end_time + interval '1 day', 'confirmed');
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  r := public.mark_booking_synced(b.id, b.start_time + interval '1 day', b.end_time + interval '1 day', 'confirmed', null, lease_a);
   assert r = false, 'stale acknowledgement rejected';
-  assert (select sync_lease_until from public.bookings where id = b.id) is null, 'mismatch also clears the lease';
+  assert (select sync_lease_until from public.bookings where id = b.id) is null, 'mismatch clears the owner''s lease';
   assert (select sync_status from public.bookings where id = b.id) = 'pending', 'and re-queues the booking';
 
   -- ---- a newly learned Meet link replaces an old one (the event was recreated) ----
@@ -66,9 +85,9 @@ begin
 
   -- ---- permissions ----
   assert not has_function_privilege('authenticated', 'public.acquire_sync_lease(uuid,integer)', 'execute'), 'lease: authenticated blocked';
-  assert not has_function_privilege('anon', 'public.release_sync_lease(uuid)', 'execute'), 'release: anon blocked';
+  assert not has_function_privilege('anon', 'public.release_sync_lease(uuid,uuid)', 'execute'), 'release: anon blocked';
   assert has_function_privilege('service_role', 'public.acquire_sync_lease(uuid,integer)', 'execute'), 'lease: service_role allowed';
-  assert has_function_privilege('service_role', 'public.release_sync_lease(uuid)', 'execute'), 'release: service_role allowed';
+  assert has_function_privilege('service_role', 'public.release_sync_lease(uuid,uuid)', 'execute'), 'release: service_role allowed';
 end $$;
 
 rollback;

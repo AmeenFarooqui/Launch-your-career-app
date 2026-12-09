@@ -70,9 +70,9 @@ begin
 
   -- only the service role may use these
   assert not has_function_privilege('authenticated', 'public.claim_pending_syncs(integer)', 'execute'), 'claim: authenticated blocked';
-  assert not has_function_privilege('anon', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text)', 'execute'), 'mark: anon blocked';
+  assert not has_function_privilege('anon', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text,uuid)', 'execute'), 'mark: anon blocked';
   assert has_function_privilege('service_role', 'public.claim_pending_syncs(integer)', 'execute'), 'claim: service_role allowed';
-  assert has_function_privilege('service_role', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text)', 'execute'), 'mark: service_role allowed';
+  assert has_function_privilege('service_role', 'public.mark_booking_synced(uuid,timestamptz,timestamptz,text,text,uuid)', 'execute'), 'mark: service_role allowed';
 end $$;
 
 rollback;
