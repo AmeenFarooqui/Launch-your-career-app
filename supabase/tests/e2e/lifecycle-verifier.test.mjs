@@ -55,13 +55,14 @@ function runVerifier(extraEnv = {}) {
 }async function resetScenario() {
   await gpost("/__reset");
   await admin.from("bookings").delete().eq("counselor_id", COUNSELOR);
+  await admin.from("counselor_tokens").update({ refresh_token: "good" }).eq("counselor_id", COUNSELOR);
 }
 
 const failures = [];
-async function scenario(name, setup, expectCode, expectText) {
+async function scenario(name, setup, expectCode, expectText, extraEnv = {}) {
   await resetScenario();
   await setup();
-  const { code, out } = await runVerifier();
+  const { code, out } = await runVerifier(extraEnv);
   const good = expectCode === 0 ? code === 0 : code !== 0 && code !== 2;
   const textOk = !expectText || out.includes(expectText);
   if (good && textOk) {
@@ -76,6 +77,9 @@ try {
   await scenario("a correct lifecycle passes", async () => {}, 0, "LIFECYCLE CHECK PASSED");
   await scenario("an event moved to the WRONG time is caught", () => gpost("/__fail", { corruptPatchMs: 3_600_000 }), 1, "event start time");
   await scenario("a booking that never finishes syncing times out and fails", () => gpost("/__fail", { conference: true }), 1, "Timed out");
+  await scenario("the two-account run passes", async () => {}, 0, "Two-account run", { GOOGLE_REFRESH_TOKEN_B: "other" });
+  // Fails just after the switch to B, so the verifier must put account A back before exiting.
+  await scenario("a B token that names no account fails, and account A is reconnected", async () => {}, 1, "(account A was reconnected)", { GOOGLE_REFRESH_TOKEN_B: "no-openid" });
 } finally {
   await resetScenario();
   for (const id of created) await admin.auth.admin.deleteUser(id);

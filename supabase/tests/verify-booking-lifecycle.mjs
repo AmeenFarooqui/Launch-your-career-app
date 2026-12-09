@@ -18,6 +18,11 @@
 //   SUPABASE_SERVICE_ROLE_KEY  lets the script trigger the sync worker while it waits
 //   SYNC_WAIT_MS               how long to wait for a pending sync (default 120000)
 //   GOOGLE_TOKEN_URL, GOOGLE_CALENDAR_API   point at a fake Google (tests only)
+//   GOOGLE_REFRESH_TOKEN_B     a token for a SECOND Google account (same OAuth client, with openid). Adds the
+//                              two-account scenario. Needs SUPABASE_SERVICE_ROLE_KEY: the script swaps the token
+//                              on the SAME counselor record and always puts account A back, even on failure. It
+//                              also makes its test bookings due for the spot-check and retry at once, instead
+//                              of waiting up to an hour.
 // Keep these values local: never commit them.
 //
 // Email delivery itself cannot be read from here. After a PASS, check the two inboxes by hand:
@@ -41,6 +46,11 @@ const CLIENT_ID = need("GOOGLE_CLIENT_ID");
 const CLIENT_SECRET = need("GOOGLE_CLIENT_SECRET");
 const REFRESH = need("GOOGLE_REFRESH_TOKEN");
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const REFRESH_B = process.env.GOOGLE_REFRESH_TOKEN_B;
+if (REFRESH_B && !SERVICE_KEY) {
+  console.error("GOOGLE_REFRESH_TOKEN_B needs SUPABASE_SERVICE_ROLE_KEY");
+  process.exit(2);
+}
 const WAIT_MS = Number(process.env.SYNC_WAIT_MS ?? 120_000);
 const TOKEN_URL = process.env.GOOGLE_TOKEN_URL ?? "https://oauth2.googleapis.com/token";
 const CAL = process.env.GOOGLE_CALENDAR_API ?? "https://www.googleapis.com/calendar/v3";
@@ -69,15 +79,22 @@ async function call(fn, body, token) {
 
 // ---- Google: read the calendar directly ----
 let access;
-async function googleToken() {
+async function googleGrant(refresh) {
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: REFRESH, grant_type: "refresh_token" }),
+    body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, refresh_token: refresh, grant_type: "refresh_token" }),
   });
   const data = await res.json();
   if (!res.ok) fail(`could not read the counselor's Google calendar: ${JSON.stringify(data)}`);
-  return data.access_token;
+  return data;
+}
+const googleToken = async () => (await googleGrant(REFRESH)).access_token;
+// The Google account a token belongs to, as save-calendar-token records it.
+async function accountOf(refresh) {
+  const { id_token } = await googleGrant(refresh);
+  if (!id_token) fail("a token was granted without the openid scope, so it names no account");
+  return JSON.parse(Buffer.from(id_token.split(".")[1], "base64url").toString()).sub;
 }
 async function readEvent(eventId) {
   access ??= await googleToken();
@@ -118,6 +135,7 @@ function assertEventMatches(event, booking, what) {
 }
 
 let step = 0;
+let restoreA = null; // set while account B is connected, so a failure still puts A back
 async function check(name, fn) {
   step++;
   try {
@@ -125,6 +143,7 @@ async function check(name, fn) {
     console.log(`PASS  ${step}. ${name}`);
   } catch (e) {
     console.error(`FAIL  ${step}. ${name}\n      ${e.message}`);
+    if (restoreA) await restoreA().then(() => console.error("(account A was reconnected)"), (err) => console.error(`COULD NOT RECONNECT ACCOUNT A, do it by hand: ${err.message}`));
     console.error("\nLIFECYCLE CHECK FAILED");
     process.exit(1);
   }
@@ -203,5 +222,90 @@ await check("a review of a cancelled session is refused", async () => {
   if (!error) fail("a review of a cancelled booking should have been rejected");
 });
 
+// ---------- optional: a second Google account on the same counselor ----------
+if (REFRESH_B) {
+  const admin = createClient(URL_, SERVICE_KEY, { auth: { persistSession: false } });
+  const row = async (id) => (await admin.from("bookings").select("*").eq("id", id).single()).data;
+  const setRow = async (id, fields) => {
+    const { error } = await admin.from("bookings").update(fields).eq("id", id);
+    if (error) fail(`could not update the test booking: ${error.message}`);
+  };
+  // What save-calendar-token does when the counselor connects an account, on the same counselor record.
+  const connect = async (refresh) => {
+    const { error } = await admin.from("counselor_tokens").update({ refresh_token: refresh, calendar_id: await accountOf(refresh) }).eq("counselor_id", COUNSELOR);
+    if (error) fail(`could not switch the counselor's Google account: ${error.message}`);
+  };
+  const bookOnA = async (what) => {
+    const a = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 30 }, token);
+    eq(a.status, 200, "availability status");
+    const slot = a.body.slots[0] ?? fail("no open 30 minute slot left");
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: slot, duration_minutes: 30 }, token);
+    eq(r.status, 200, `create-booking status (${JSON.stringify(r.body)})`);
+    const b = await waitFor(`${what} to be synced with a Meet link`, async () => {
+      const x = await row(r.body.booking.id);
+      return x.sync_status === "synced" && x.meet_link ? x : null;
+    });
+    assertEventMatches(await readEvent(b.google_event_id), b, what); // read as A
+    return b;
+  };
+  let two, three;
+
+  await check("two accounts: book on A, the invite is on A's calendar", async () => {
+    two = await bookOnA("the booking on A");
+    eq(two.calendar_id, await accountOf(REFRESH), "the booking is bound to account A");
+  });
+
+  await check("reconnect B: the spot-check flags THIS booking and leaves it, and A's invite, alone", async () => {
+    restoreA = () => connect(REFRESH);
+    await connect(REFRESH_B);
+    // The sync that finished the booking also spot-checked it; without this it is next due in an hour.
+    await setRow(two.id, { calendar_checked_at: null });
+    let named = false;
+    const b = await waitFor("the spot-check of the booking while B is connected", async () => {
+      const r = await call("sync-calendar", {}, SERVICE_KEY);
+      named ||= (r.body?.unverifiableIds ?? []).includes(two.id);
+      const x = await row(two.id);
+      return x.calendar_checked_at ? x : null;
+    });
+    // An unchanged booking alone could mean the worker skipped it; this mark is the worker's verdict.
+    if (!/could not be verified/.test(b.sync_error ?? "")) fail(`the worker did not flag the booking as unverifiable (sync_error ${JSON.stringify(b.sync_error)})`);
+    eq(b.status, "confirmed", "the booking is still confirmed");
+    console.log(`      worker response named this booking: ${named ? "yes" : "no (another worker run, such as the cron job, checked it)"}`);
+    assertEventMatches(await readEvent(two.google_event_id), b, "A's invite while B is connected");
+  });
+
+  await check("cancel while B is connected: cancelled here, pending for Google, A's invite still there", async () => {
+    const r = await call("cancel-booking", { booking_id: two.id }, token);
+    eq(r.status, 200, `cancel status (${JSON.stringify(r.body)})`);
+    const b = await row(two.id);
+    eq(b.status, "cancelled", "booking status");
+    eq(b.sync_status, "pending", "booking sync_status");
+    const event = await readEvent(two.google_event_id);
+    if (!event || event.status === "cancelled") fail("A's invite was removed although B was connected");
+  });
+
+  await check("reconnect A: the pending cancellation removes A's original invite", async () => {
+    await connect(REFRESH);
+    restoreA = null;
+    await setRow(two.id, { sync_next_at: new Date().toISOString() }); // retry now, not after the backoff
+    await waitFor("the cancellation to be synced on A", async () => ((await row(two.id)).sync_status === "synced" ? true : null));
+    const event = await readEvent(two.google_event_id);
+    if (event && event.status !== "cancelled") fail(`A's original invite still exists (status ${event.status})`);
+  });
+
+  await check("deleting a separate invite by hand on A cancels that booking", async () => {
+    three = await bookOnA("a second booking on A");
+    access ??= await googleToken();
+    const res = await fetch(`${CAL}/calendars/primary/events/${three.google_event_id}?sendUpdates=all`, { method: "DELETE", headers: { Authorization: `Bearer ${access}` } });
+    if (!res.ok && res.status !== 410) fail(`could not delete the event by hand: ${res.status} ${await res.text()}`);
+    await setRow(three.id, { calendar_checked_at: null }); // due for its spot-check now
+    await waitFor("the spot-check to cancel the booking", async () => {
+      const b = await row(three.id);
+      return b.status === "cancelled" && b.cancel_reason === "calendar_event_deleted" ? b : null;
+    });
+  });
+}
+
 console.log("\nLIFECYCLE CHECK PASSED (Google verified).");
 console.log("Now check the two inboxes by hand: an invitation, an update after the reschedule, and a cancellation.");
+if (REFRESH_B) console.log("Two-account run: also one more invitation and its cancellation (sent only after A was reconnected), and a second invitation and its cancellation from the hand deletion.");
