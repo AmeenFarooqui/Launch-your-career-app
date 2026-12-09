@@ -321,6 +321,9 @@ try {
     eq(row.sync_status, "synced", "synced");
   });
   await test("a Google failure while reading the calendar offers nothing and books nothing", async () => {
+    // the student is at the 3-booking cap after the tests above; free one so this reaches the Google read
+    const spare = (await bookings()).filter((b) => b.status === "confirmed").at(-1);
+    eq((await call("cancel-booking", { booking_id: spare.id }, TOKEN)).status, 200, "free a slot under the cap");
     await gpost("/__fail", { freebusy: true });
     const before = (await bookings()).length;
     eq((await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 30 }, TOKEN)).status, 500, "availability");
