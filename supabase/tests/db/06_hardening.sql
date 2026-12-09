@@ -61,7 +61,8 @@ begin
   assert (select status from public.bookings where google_event_id = 'c2-a') = 'confirmed', 'other counselor booking untouched';
 
   select count(*) into n from public.deactivate_counselor_row(c1);
-  assert n = 0, 'second call changes nothing';
+  assert n = 2, 'a repeat call cancels nothing new and returns the same bookings, still waiting for Google';
+  assert (select count(*) from public.bookings where counselor_id = c1 and status = 'cancelled') = 3, 'no other booking was touched';
 
   begin
     perform public.deactivate_counselor_row('00000000-0000-0000-0000-00000000ffff');

@@ -121,6 +121,11 @@ Deno.serve(safe(async (req) => {
             if (!data?.length) throw new Error("Could not clear the old Meet link: the booking changed or the lease was lost");
           },
           createEvent: async (b) => {
+            // The first attempt may have created the invite on the booking's account just before it
+            // died; from any other account it is invisible. Only recreate on that same account.
+            if (!isBoundTo(b as { calendar_id?: string | null }, google.accountId)) {
+              throw new Error("The invite may already exist on the Google account this booking was made on, and a different account is connected now, so it could not be verified and was not re-sent. Needs a person to look.");
+            }
             // The addresses recorded when the booking was reserved, never the editable profile.
             const { data: recipients } = await admin
               .from("booking_recipients")

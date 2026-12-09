@@ -558,6 +558,45 @@ try {
     await call("cancel-booking", { booking_id: id }, TOKEN);
   });
 
+  await test("recovery never re-sends an invite from another account when the first attempt died after Google accepted it", async () => {
+    // The state a dying create-booking leaves behind: reserved on account A (recorded BEFORE sending),
+    // Google accepted the invite on A, and the request stopped before confirming it.
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const end = new Date(new Date(day).getTime() + 30 * 60 * 1000).toISOString();
+    const eventId = crypto.randomUUID().replaceAll("-", "");
+    const { data: reserved, error } = await admin.rpc("reserve_booking", {
+      p_student: STUDENT, p_counselor: COUNSELOR, p_start: day, p_end: end, p_meet_link: null, p_event_id: eventId, p_calendar_id: "cal-e2e",
+    });
+    eq(error, null, `reserved (${error?.message})`);
+    const accepted = await fetch("http://127.0.0.1:54399/calendar/v3/calendars/primary/events", {
+      method: "POST",
+      headers: { Authorization: "Bearer stub-access:cal-e2e", "Content-Type": "application/json" },
+      body: JSON.stringify({ id: eventId, start: { dateTime: day }, end: { dateTime: end } }),
+    });
+    eq(accepted.status, 200, "Google accepted the invite on A");
+    eq((await rowOf(reserved.id)).invite_created_at, null, "but creation was never confirmed");
+
+    await connectGoogle("other"); // the counselor reconnects B before the worker runs
+    try {
+      await dueNow(reserved.id);
+      await syncWorker();
+      const onB = (await gstate()).events.filter((e) => e.id === eventId && e.owner === "someone-else");
+      eq(onB.length, 0, "B sent no second invite");
+      const row = await rowOf(reserved.id);
+      eq(row.status, "confirmed", "the booking is left alone");
+      ok(row.sync_error?.includes("could not be verified"), `and flagged: ${row.sync_error}`);
+    } finally {
+      await connectGoogle("good");
+    }
+    await dueNow(reserved.id);
+    await syncWorker();
+    const healed = await rowOf(reserved.id);
+    eq(healed.sync_status, "synced", "back on A, the worker adopts A's invite");
+    eq(healed.meet_link, `https://meet.example/${eventId}`, "with A's Meet link");
+    eq((await gstate()).events.filter((e) => e.id === eventId).length, 1, "still exactly one invite");
+    await call("cancel-booking", { booking_id: reserved.id }, TOKEN);
+  });
+
   await test("rescheduling a session the counselor already deleted is refused, and changes nothing", async () => {
     const { row } = await bookSynced(11);
     await gpost("/__manualDelete", { id: row.google_event_id });
@@ -584,6 +623,32 @@ try {
     const days = pickOnDistinctDays(slots30, 1);
     eq((await call("create-booking", { counselor_id: COUNSELOR, start_time: days[0], duration_minutes: 30 }, TOKEN)).status, 404, "booking after deactivation");
     eq((await call("deactivate-counselor", { counselor_id: COUNSELOR }, TOKEN)).status, 403, "students cannot deactivate");
+  });
+
+  await test("a delayed deactivation webhook delivered after reapproval changes nothing", async () => {
+    await admin.from("counselors").update({ approved: true }).eq("id", COUNSELOR);
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `booked after reapproval (${JSON.stringify(r.body)})`);
+    const stale = { type: "UPDATE", table: "counselors", schema: "public", record: { id: COUNSELOR, approved: false }, old_record: { id: COUNSELOR, approved: true } };
+    eq((await call("deactivate-counselor", stale, env.SERVICE_ROLE_KEY)).status, 400, "a webhook payload is refused");
+    eq((await admin.from("counselors").select("approved").eq("id", COUNSELOR).single()).data.approved, true, "still approved");
+    eq((await rowOf(r.body.booking.id)).status, "confirmed", "the new booking survives");
+    await call("cancel-booking", { booking_id: r.body.booking.id }, TOKEN);
+  });
+
+  await test("revoking approval in the dashboard cancels upcoming bookings, and the worker deletes the invites", async () => {
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `booked (${JSON.stringify(r.body)})`);
+    await admin.from("counselors").update({ approved: false }).eq("id", COUNSELOR);
+    const row = await rowOf(r.body.booking.id);
+    eq(row.status, "cancelled", "cancelled by the revocation itself");
+    eq(row.cancel_reason, "counselor_deactivated", "with the reason");
+    await dueNow(row.id);
+    await syncWorker();
+    eq((await rowOf(row.id)).sync_status, "synced", "the worker finished the Google side");
+    eq((await eventOf(row.google_event_id)).deleted, true, "and the invite is deleted");
   });
 
   await test("a revoked Google token marks the counselor disconnected", async () => {

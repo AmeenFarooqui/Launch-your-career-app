@@ -1,29 +1,21 @@
 // supabase/functions/deactivate-counselor/index.ts
-// Called by a Supabase Database Webhook on counselors (see README) or by an operator.
+// Operator-only: revoke a counselor and delete their upcoming invites right away.
+// Revoking approval any other way (dashboard, SQL) cancels the bookings too, in the database itself
+// (trigger counselors_cancel_bookings_on_unapprove), and the sync worker deletes the invites. No webhook
+// is needed, and none is accepted: acting on a delayed webhook payload could undo a later reapproval.
 import { getGoogleAccess, deleteBookingEvent, type GoogleAccess } from "../_shared/google-calendar.ts";
-import { HttpError, json, readJson, safe } from "../_shared/http.ts";
+import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
 Deno.serve(safe(async (req) => {
   requireServiceRole(req);
 
-  // Accept {counselor_id} from an operator, or a database webhook payload {record: {id}}.
-  const body = await readJson(req);
-  const record = body.record as { id?: unknown } | undefined;
-  // A database webhook fires on every counselors update: only act when approval is revoked.
-  const oldRecord = body.old_record as { approved?: unknown } | undefined;
-  const newRecord = body.record as { approved?: unknown } | undefined;
-  if (body.type === "UPDATE" && !(oldRecord?.approved === true && newRecord?.approved === false)) {
-    return json({ skipped: true });
-  }
-  const counselor_id = typeof body.counselor_id === "string" ? body.counselor_id : record?.id;
-  if (typeof counselor_id !== "string" || !counselor_id) throw new HttpError(400, "counselor_id is required");
+  const counselor_id = requireString(await readJson(req), "counselor_id");
 
   const admin = adminClient();
 
-  // ONE database transaction revokes approval and cancels every upcoming booking, queuing each for
-  // Google. If this process stops at any point after this call, nothing is half done: the worker
-  // finishes the calendar side. It also returns exactly the bookings that were cancelled.
+  // Revoking approval cancels every upcoming booking in the same statement (the trigger), queuing each
+  // for Google. It returns the upcoming bookings cancelled by deactivation that still wait for Google.
   const { data: cancelled, error } = await admin.rpc("deactivate_counselor_row", { p_counselor: counselor_id });
   if (error) {
     console.error(`Failed to deactivate counselor ${counselor_id}:`, error);

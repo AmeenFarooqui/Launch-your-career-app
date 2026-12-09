@@ -82,6 +82,9 @@ Deno.serve(safe(async (req) => {
     p_end: endTime,
     p_meet_link: null,
     p_event_id: eventId,
+    // Recorded BEFORE the invite is sent: if this request dies after Google accepted it, recovery
+    // knows which account holds the invite and never re-sends it from another one.
+    p_calendar_id: google.accountId,
   });
   if (bookingError) {
     console.error("reserve_booking failed:", bookingError);

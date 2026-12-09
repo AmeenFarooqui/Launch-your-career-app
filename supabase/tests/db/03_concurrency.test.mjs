@@ -84,9 +84,10 @@ async function main() {
     const res = await reservation;
     assert(res.code === 0, `reservation should have succeeded: ${res.err}`);
     assert(deactivation.ms >= 1000, `deactivation should have waited for the reservation (took ${deactivation.ms}ms)`);
-    const swept = await must(`select count(*) from public.bookings where counselor_id='${c}' and status='confirmed' and start_time > now();`);
-    assert(swept === "1", `the sweep after deactivation must see the in-flight booking, saw ${swept}`);
-    console.log(`B: deactivation waited ${deactivation.ms}ms for the in-flight booking, and the sweep sees it`);
+    // The revocation itself cancels upcoming bookings (trigger), so it must have caught the in-flight one.
+    const swept = await must(`select count(*) from public.bookings where counselor_id='${c}' and status='cancelled' and cancel_reason='counselor_deactivated' and start_time > now();`);
+    assert(swept === "1", `the revocation must cancel the in-flight booking, cancelled ${swept}`);
+    console.log(`B: deactivation waited ${deactivation.ms}ms for the in-flight booking, and cancelled it`);
 
     // ---- C: deactivation in flight, new reservation must be refused ----
     const c2 = counselorIds[1];

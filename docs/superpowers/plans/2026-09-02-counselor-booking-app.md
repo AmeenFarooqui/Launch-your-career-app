@@ -6,10 +6,11 @@
 
 **Open gaps to fix before executing this plan (found in review, 2026-12-08):**
 - Task 6 reschedules with the booking's original duration only. Add a duration picker fed by the counselor's current `allowed_durations`, and fetch slots for the chosen length; otherwise a counselor who drops that length strands the student.
-- `supabase.functions.invoke` returns a generic "non-2xx" message. The real message ("Slot no longer available", etc.) is in the JSON body: read it with `await error.context.json()` in `lib/bookings.js` and show that.
-- Email verification (spec: "Email verification"). The booking modal that collects `email`/`guardian_email` must also verify both with a one-time code (design in the spec's "Email verification" section: challenge table, `send-email-code` and `verify-email-code` functions, a transactional email provider, and the check inside `reserve_booking`). This is required before launch, because otherwise a counselor's Google account can be made to email arbitrary addresses.
+- `supabase.functions.invoke` returns a generic "non-2xx" message. The real message ("Slot no longer available", etc.) is in the JSON body. Task 2's `invokeOrThrow` reads it from `error.context` and also passes on the body's `code`.
+- Email verification (spec: "Email verification"). Task 5 routes EVERY booking through verification, not only students with empty fields: a student whose stored addresses were never verified, or who changes one, must verify before booking. It depends on the backend part being built first (challenge table, `send-email-code` and `verify-email-code`, a transactional email provider, the check inside `reserve_booking`), and on this contract: `create-booking` answers 403 with `{ "code": "emails_unverified" }` when either recorded address lacks a verification. This is required before launch, because otherwise a counselor's Google account can be made to email arbitrary addresses.
+- A cancellation can be recorded while Google still shows the invite (`sync_status = 'pending'`, for example when the counselor connected a different Google account). Task 6 fetches `sync_status` and shows that state instead of a plain "Cancelled".
 - Log Out now signs out of Supabase (local scope) and starts a NEW anonymous session. Anonymous accounts have no email or password, so after logging out the old identity, and any bookings or addresses saved under it, can never be reached again. That is fine while Login/Sign Up are mock screens, so Settings already asks an anonymous student to confirm before logging out (a real, non-anonymous account skips that warning). Real sign-in (email or Google) must still exist before launch. Booking functions need a session, so `lib/bookings.js` should call `ensureAnonymousSession()` first (it is cheap and idempotent).
-- Delete Account (`SettingsScreen`) only navigates today. This plan needs a task that cancels upcoming bookings, deletes the auth user, signs out and clears local session state, or the button must stop promising permanent deletion.
+- Delete Account was removed from `SettingsScreen` until it really deletes the account. Bringing it back needs a task that cancels upcoming bookings, waits for or hands over their pending Google deletions, deletes the auth user, signs out and clears local session state.
 
 **Architecture:** All Supabase/Edge Function calls are wrapped in `lib/bookings.js`, so screens never call `supabase.functions.invoke` or `.from()` directly — mirrors how `lib/supabase.js` already isolates auth. Screens follow the existing project convention exactly: a thin `app/**/*.jsx` re-export of a real component in `components/screens/*.jsx`, styled with the existing `constants/theme.js` tokens and `Screen`/`PressableScale` primitives — no new component library, no new animation system.
 
@@ -208,6 +209,17 @@ describe("edge function wrappers", () => {
     await expect(createBooking("c1", "2026-09-10T15:00:00Z", 30)).rejects.toThrow("Slot no longer available");
   });
 
+  test("createBooking passes on the function's own message and code from the response body", async () => {
+    const error = new Error("Edge Function returned a non-2xx status code");
+    error.context = { json: async () => ({ error: "Verify your email and your guardian's email before booking", code: "emails_unverified" }) };
+    supabase.functions.invoke.mockResolvedValue({ data: null, error });
+
+    await expect(createBooking("c1", "2026-09-10T15:00:00Z", 30)).rejects.toMatchObject({
+      message: "Verify your email and your guardian's email before booking",
+      code: "emails_unverified",
+    });
+  });
+
   test("cancelBooking invokes cancel-booking with the booking id", async () => {
     supabase.functions.invoke.mockResolvedValue({ data: { ok: true }, error: null });
 
@@ -290,40 +302,51 @@ export async function getCounselor(counselorId) {
   return data;
 }
 
+// supabase-js only says "non-2xx"; the function's own message and code are in the response body.
+async function invokeOrThrow(name, body) {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    const details = await error.context?.json?.().catch(() => null);
+    const err = new Error(details?.error ?? error.message);
+    err.code = details?.code;
+    throw err;
+  }
+  return data;
+}
+
 export async function getAvailability(counselorId, durationMinutes) {
-  const { data, error } = await supabase.functions.invoke("get-availability", {
-    body: { counselor_id: counselorId, duration_minutes: durationMinutes },
-  });
-  if (error) throw error;
+  const data = await invokeOrThrow("get-availability", { counselor_id: counselorId, duration_minutes: durationMinutes });
   return data.slots;
 }
 
+// Throws with err.code === "emails_unverified" when the student must verify their addresses first.
 export async function createBooking(counselorId, startTime, durationMinutes) {
-  const { data, error } = await supabase.functions.invoke("create-booking", {
-    body: { counselor_id: counselorId, start_time: startTime, duration_minutes: durationMinutes },
-  });
-  if (error) throw error;
+  const data = await invokeOrThrow("create-booking", { counselor_id: counselorId, start_time: startTime, duration_minutes: durationMinutes });
   return data.booking;
 }
 
 export async function cancelBooking(bookingId) {
-  const { error } = await supabase.functions.invoke("cancel-booking", {
-    body: { booking_id: bookingId },
-  });
-  if (error) throw error;
+  return await invokeOrThrow("cancel-booking", { booking_id: bookingId });
 }
 
 export async function rescheduleBooking(bookingId, newStartTime, newDurationMinutes) {
-  const { error } = await supabase.functions.invoke("reschedule-booking", {
-    body: { booking_id: bookingId, new_start_time: newStartTime, new_duration_minutes: newDurationMinutes },
-  });
-  if (error) throw error;
+  return await invokeOrThrow("reschedule-booking", { booking_id: bookingId, new_start_time: newStartTime, new_duration_minutes: newDurationMinutes });
+}
+
+// purpose: "student" or "guardian". Sends a one-time code to that address.
+export async function sendEmailCode(purpose, email) {
+  await invokeOrThrow("send-email-code", { purpose, email });
+}
+
+export async function verifyEmailCode(purpose, email, code) {
+  await invokeOrThrow("verify-email-code", { purpose, email, code });
 }
 
 export async function listMyBookings() {
   const { data, error } = await supabase
     .from("bookings")
-    .select("id, counselor_id, start_time, end_time, status, meet_link, counselors:counselor_id (name)")
+    // sync_status: a cancellation can be recorded while Google still shows the invite.
+    .select("id, counselor_id, start_time, end_time, status, sync_status, meet_link, counselors:counselor_id (name)")
     .order("start_time", { ascending: false });
   if (error) throw error;
   return data;
@@ -361,7 +384,7 @@ export function isDistinctGuardianEmail(email, guardianEmail) {
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx jest lib/bookings.test.js`
-Expected: PASS, 8 tests.
+Expected: PASS, 9 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -601,8 +624,11 @@ jest.mock("../lib/bookings", () => ({
   submitReview: jest.fn(),
   getMyProfile: jest.fn(),
   saveContactEmails: jest.fn(),
+  sendEmailCode: jest.fn(),
+  verifyEmailCode: jest.fn(),
   isDistinctGuardianEmail: jest.requireActual("../lib/bookings").isDistinctGuardianEmail,
 }));
+beforeEach(() => jest.clearAllMocks()); // call counts must not leak between tests
 jest.mock("../lib/supabase", () => ({
   supabase: { auth: { getSession: jest.fn() } },
   ensureAnonymousSession: jest.fn().mockResolvedValue({ user: { id: "student-1" } }),
@@ -858,8 +884,10 @@ git commit -m "feat: add Counselors tab with list screen and detail route"
 - Modify: `__tests__/counselor-booking.test.jsx`
 
 **Interfaces:**
-- Consumes: `getCounselor`, `getAvailability`, `createBooking`, `getMyProfile`, `saveContactEmails`, `isDistinctGuardianEmail` (Task 2); `supabase.auth.getSession` (existing).
+- Consumes: `getCounselor`, `getAvailability`, `createBooking`, `getMyProfile`, `saveContactEmails`, `isDistinctGuardianEmail`, `sendEmailCode`, `verifyEmailCode` (Task 2); `supabase.auth.getSession` (existing).
 - Produces: a full booking flow from the detail screen.
+
+Every booking goes through the server's verification check, so the screen never decides on its own that the addresses are fine. A slot tap calls `createBooking` first. If it fails with `code === "emails_unverified"`, a two-step modal opens, prefilled with the stored addresses: (1) the student confirms or edits both addresses, the screen saves them and sends a code to each; (2) the student enters both codes, the screen verifies both, then retries the booking. This one path covers empty addresses, stored-but-unverified addresses, and addresses changed since they were verified (the server treats a changed address as unverified).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -872,71 +900,105 @@ import {
   createBooking,
   getMyProfile,
   saveContactEmails,
+  sendEmailCode,
+  verifyEmailCode,
 } from "../lib/bookings";
 import { supabase } from "../lib/supabase";
 
-test("booking a slot when contact info is already on file", async () => {
-  getCounselor.mockResolvedValue({
-    id: "c1",
-    name: "Dana K.",
-    bio: "Coach",
-    allowed_durations: [30, 60],
-  });
+const unverified = () => Object.assign(new Error("Verify your email and your guardian's email before booking"), { code: "emails_unverified" });
+
+async function openSlot(profile) {
+  getCounselor.mockResolvedValue({ id: "c1", name: "Dana K.", bio: "Coach", allowed_durations: [30, 60] });
   getAvailability.mockResolvedValue(["2026-09-10T15:00:00.000Z"]);
-  getMyProfile.mockResolvedValue({ email: "student@example.com", guardian_email: "guardian@example.com" });
+  getMyProfile.mockResolvedValue(profile);
   supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: "student-1" } } } });
-  createBooking.mockResolvedValue({ id: "b1" });
-
   renderRouter("./app", { initialUrl: "/counselor/c1" });
-
   await waitFor(() => expect(screen.getByText("Dana K.")).toBeTruthy());
   fireEvent.press(screen.getByText("30 min"));
   await waitFor(() => expect(screen.getByText(/2026/)).toBeTruthy());
   fireEvent.press(screen.getByText(/2026/));
+}
 
-  await waitFor(() =>
-    expect(createBooking).toHaveBeenCalledWith("c1", "2026-09-10T15:00:00.000Z", 30)
-  );
+async function enterCodes(studentCode = "111111", guardianCode = "222222") {
+  await waitFor(() => expect(screen.getByPlaceholderText("Code sent to you")).toBeTruthy());
+  fireEvent.changeText(screen.getByPlaceholderText("Code sent to you"), studentCode);
+  fireEvent.changeText(screen.getByPlaceholderText("Code sent to your guardian"), guardianCode);
+  fireEvent.press(screen.getByText("Verify and book"));
+}
+
+test("verified addresses on file: the slot is booked directly, no modal", async () => {
+  createBooking.mockResolvedValue({ id: "b1" });
+  await openSlot({ email: "student@example.com", guardian_email: "guardian@example.com" });
+
+  await waitFor(() => expect(createBooking).toHaveBeenCalledWith("c1", "2026-09-10T15:00:00.000Z", 30));
+  expect(screen.queryByText("Before you book")).toBeNull();
+  expect(sendEmailCode).not.toHaveBeenCalled();
 });
 
-test("booking a slot with no contact info on file shows the modal first", async () => {
-  getCounselor.mockResolvedValue({ id: "c1", name: "Dana K.", bio: "Coach", allowed_durations: [30] });
-  getAvailability.mockResolvedValue(["2026-09-10T15:00:00.000Z"]);
-  getMyProfile.mockResolvedValue({ email: null, guardian_email: null });
-  supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: "student-1" } } } });
-
-  renderRouter("./app", { initialUrl: "/counselor/c1" });
-
-  await waitFor(() => expect(screen.getByText("Dana K.")).toBeTruthy());
-  fireEvent.press(screen.getByText("30 min"));
-  await waitFor(() => expect(screen.getByText(/2026/)).toBeTruthy());
-  fireEvent.press(screen.getByText(/2026/));
+test("stored but UNVERIFIED addresses: both are verified, then the booking is retried", async () => {
+  createBooking.mockRejectedValueOnce(unverified()).mockResolvedValueOnce({ id: "b1" });
+  sendEmailCode.mockResolvedValue(undefined);
+  verifyEmailCode.mockResolvedValue(undefined);
+  await openSlot({ email: "student@example.com", guardian_email: "guardian@example.com" });
 
   await waitFor(() => expect(screen.getByText("Before you book")).toBeTruthy());
-  expect(createBooking).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("student@example.com")).toBeTruthy(); // prefilled
+  fireEvent.press(screen.getByText("Send codes"));
+
+  await waitFor(() => expect(sendEmailCode).toHaveBeenCalledWith("student", "student@example.com"));
+  expect(sendEmailCode).toHaveBeenCalledWith("guardian", "guardian@example.com");
+  await enterCodes();
+
+  await waitFor(() => expect(verifyEmailCode).toHaveBeenCalledWith("guardian", "guardian@example.com", "222222"));
+  expect(verifyEmailCode).toHaveBeenCalledWith("student", "student@example.com", "111111");
+  await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+});
+
+test("a CHANGED address is saved and the codes go to the new addresses", async () => {
+  createBooking.mockRejectedValueOnce(unverified()).mockResolvedValueOnce({ id: "b1" });
+  sendEmailCode.mockResolvedValue(undefined);
+  verifyEmailCode.mockResolvedValue(undefined);
+  await openSlot({ email: "student@example.com", guardian_email: "old-guardian@example.com" });
+
+  await waitFor(() => expect(screen.getByText("Before you book")).toBeTruthy());
+  fireEvent.changeText(screen.getByDisplayValue("old-guardian@example.com"), "new-guardian@example.com");
+  fireEvent.press(screen.getByText("Send codes"));
+
+  await waitFor(() => expect(saveContactEmails).toHaveBeenCalledWith("student-1", "student@example.com", "new-guardian@example.com"));
+  expect(sendEmailCode).toHaveBeenCalledWith("guardian", "new-guardian@example.com");
+  expect(sendEmailCode).not.toHaveBeenCalledWith("guardian", "old-guardian@example.com");
+});
+
+test("a wrong code books nothing and says so", async () => {
+  createBooking.mockRejectedValueOnce(unverified());
+  sendEmailCode.mockResolvedValue(undefined);
+  verifyEmailCode.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("That code is not right"));
+  await openSlot({ email: null, guardian_email: null });
+
+  await waitFor(() => expect(screen.getByText("Before you book")).toBeTruthy());
+  fireEvent.changeText(screen.getByPlaceholderText("you@example.com"), "student@example.com");
+  fireEvent.changeText(screen.getByPlaceholderText("guardian@example.com"), "guardian@example.com");
+  fireEvent.press(screen.getByText("Send codes"));
+  await enterCodes();
+
+  await waitFor(() => expect(screen.getByText("That code is not right")).toBeTruthy());
+  expect(createBooking).toHaveBeenCalledTimes(1); // only the first, refused attempt
 });
 
 test("the contact modal rejects a guardian email identical to the student's", async () => {
-  getCounselor.mockResolvedValue({ id: "c1", name: "Dana K.", bio: "Coach", allowed_durations: [30] });
-  getAvailability.mockResolvedValue(["2026-09-10T15:00:00.000Z"]);
-  getMyProfile.mockResolvedValue({ email: null, guardian_email: null });
-  supabase.auth.getSession.mockResolvedValue({ data: { session: { user: { id: "student-1" } } } });
-
-  renderRouter("./app", { initialUrl: "/counselor/c1" });
-  await waitFor(() => expect(screen.getByText("Dana K.")).toBeTruthy());
-  fireEvent.press(screen.getByText("30 min"));
-  await waitFor(() => expect(screen.getByText(/2026/)).toBeTruthy());
-  fireEvent.press(screen.getByText(/2026/));
+  createBooking.mockRejectedValueOnce(unverified());
+  await openSlot({ email: null, guardian_email: null });
   await waitFor(() => expect(screen.getByText("Before you book")).toBeTruthy());
 
   fireEvent.changeText(screen.getByPlaceholderText("you@example.com"), "same@example.com");
   fireEvent.changeText(screen.getByPlaceholderText("guardian@example.com"), "same@example.com");
-  fireEvent.press(screen.getByText("Continue"));
+  fireEvent.press(screen.getByText("Send codes"));
 
   await waitFor(() =>
     expect(screen.getByText("Your email and guardian email must be different.")).toBeTruthy()
   );
   expect(saveContactEmails).not.toHaveBeenCalled();
+  expect(sendEmailCode).not.toHaveBeenCalled();
 });
 ```
 
@@ -963,6 +1025,8 @@ import {
   getMyProfile,
   saveContactEmails,
   isDistinctGuardianEmail,
+  sendEmailCode,
+  verifyEmailCode,
 } from "../../lib/bookings";
 
 export default function CounselorDetailScreen() {
@@ -977,6 +1041,9 @@ export default function CounselorDetailScreen() {
   const [guardianEmail, setGuardianEmail] = useState("");
   const [contactError, setContactError] = useState(null);
   const [booking, setBooking] = useState(false);
+  const [step, setStep] = useState("emails"); // "emails" then "codes"
+  const [studentCode, setStudentCode] = useState("");
+  const [guardianCode, setGuardianCode] = useState("");
 
   useEffect(() => {
     getCounselor(id).then(setCounselor);
@@ -988,43 +1055,67 @@ export default function CounselorDetailScreen() {
     getAvailability(id, value).then(setSlots);
   };
 
-  const confirmBooking = async (slot, durationMinutes) => {
+  const studentId = async () => (await supabase.auth.getSession()).data.session.user.id;
+
+  // The server decides whether the addresses are verified. Returns false when verification is needed.
+  const tryBooking = async (slot) => {
     setBooking(true);
     try {
-      await createBooking(id, slot, durationMinutes);
+      await createBooking(id, slot, duration);
+      setShowContactModal(false);
       Alert.alert("Booked!", "Your session is confirmed.");
       router.push("/bookings");
+      return true;
     } catch (error) {
+      if (error.code === "emails_unverified") return false;
       Alert.alert("Couldn't book that slot", error.message);
+      return true;
     } finally {
       setBooking(false);
     }
   };
 
   const pickSlot = async (slot) => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const studentId = sessionData.session.user.id;
-    const profile = await getMyProfile(studentId);
-
-    if (!profile.email || !profile.guardian_email) {
-      setPendingSlot(slot);
-      setShowContactModal(true);
-      return;
-    }
-    await confirmBooking(slot, duration);
+    if (await tryBooking(slot)) return;
+    // Not verified (never, or an address changed since): verify both, prefilled with what is stored.
+    const profile = await getMyProfile(await studentId());
+    setEmail(profile.email ?? "");
+    setGuardianEmail(profile.guardian_email ?? "");
+    setStep("emails");
+    setStudentCode("");
+    setGuardianCode("");
+    setContactError(null);
+    setPendingSlot(slot);
+    setShowContactModal(true);
   };
 
-  const submitContactInfo = async () => {
+  const sendCodes = async () => {
     setContactError(null);
     if (!isDistinctGuardianEmail(email, guardianEmail)) {
       setContactError("Your email and guardian email must be different.");
       return;
     }
-    const { data: sessionData } = await supabase.auth.getSession();
-    const studentId = sessionData.session.user.id;
-    await saveContactEmails(studentId, email, guardianEmail);
-    setShowContactModal(false);
-    await confirmBooking(pendingSlot, duration);
+    try {
+      // Saving first: the booking uses the stored addresses, and a changed one needs its own code.
+      await saveContactEmails(await studentId(), email.trim(), guardianEmail.trim());
+      await sendEmailCode("student", email.trim());
+      await sendEmailCode("guardian", guardianEmail.trim());
+      setStep("codes");
+    } catch (error) {
+      setContactError(error.message);
+    }
+  };
+
+  const verifyAndBook = async () => {
+    setContactError(null);
+    try {
+      await verifyEmailCode("student", email.trim(), studentCode.trim());
+      await verifyEmailCode("guardian", guardianEmail.trim(), guardianCode.trim());
+    } catch (error) {
+      setContactError(error.message);
+      return;
+    }
+    if (!(await tryBooking(pendingSlot))) setContactError("Those addresses still aren't verified. Please try again.");
   };
 
   if (!counselor) {
@@ -1075,29 +1166,58 @@ export default function CounselorDetailScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.sectionTitle}>Before you book</Text>
-            <Text style={styles.bio}>
-              We need your email and a parent/guardian email — both are added to the session invite.
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="you@example.com"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="guardian@example.com"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={guardianEmail}
-              onChangeText={setGuardianEmail}
-            />
-            {contactError && <Text style={styles.error}>{contactError}</Text>}
-            <PressableScale style={styles.confirmBtn} onPress={submitContactInfo}>
-              <Text style={styles.confirmText}>Continue</Text>
-            </PressableScale>
+            {step === "emails" ? (
+              <>
+                <Text style={styles.bio}>
+                  Your email and a parent or guardian's email both get the session invite. We'll send each a code to confirm it.
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="you@example.com"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="guardian@example.com"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={guardianEmail}
+                  onChangeText={setGuardianEmail}
+                />
+                {contactError && <Text style={styles.error}>{contactError}</Text>}
+                <PressableScale style={styles.confirmBtn} onPress={sendCodes}>
+                  <Text style={styles.confirmText}>Send codes</Text>
+                </PressableScale>
+              </>
+            ) : (
+              <>
+                <Text style={styles.bio}>Enter the codes sent to {email} and {guardianEmail}.</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Code sent to you"
+                  keyboardType="number-pad"
+                  value={studentCode}
+                  onChangeText={setStudentCode}
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Code sent to your guardian"
+                  keyboardType="number-pad"
+                  value={guardianCode}
+                  onChangeText={setGuardianCode}
+                />
+                {contactError && <Text style={styles.error}>{contactError}</Text>}
+                <PressableScale style={styles.confirmBtn} onPress={verifyAndBook} disabled={booking}>
+                  <Text style={styles.confirmText}>Verify and book</Text>
+                </PressableScale>
+                <PressableScale onPress={() => setStep("emails")}>
+                  <Text style={styles.bio}>Change addresses</Text>
+                </PressableScale>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -1136,7 +1256,7 @@ const styles = StyleSheet.create({
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npx jest __tests__/counselor-booking.test.jsx`
-Expected: PASS, 5 tests total (the 2 from Task 4 plus these 3).
+Expected: PASS, 7 tests total (the 2 from Task 4 plus these 5).
 
 - [ ] **Step 5: Run the full suite**
 
@@ -1203,6 +1323,19 @@ test("cancelling an upcoming booking removes it from the list on reload", async 
 
   await waitFor(() => expect(cancelBooking).toHaveBeenCalledWith("b1"));
   await waitFor(() => expect(screen.queryByText("Dana K.")).toBeNull());
+});
+
+test("a cancellation Google has not caught up with is shown as such, not as plainly cancelled", async () => {
+  const base = { counselor_id: "c1", start_time: "2099-01-01T15:00:00.000Z", end_time: "2099-01-01T15:30:00.000Z", counselors: { name: "Dana K." } };
+  listMyBookings.mockResolvedValue([
+    { ...base, id: "b3", status: "cancelled", sync_status: "pending" },
+    { ...base, id: "b4", status: "cancelled", sync_status: "synced", start_time: "2099-01-02T15:00:00.000Z" },
+  ]);
+
+  renderRouter("./app", { initialUrl: "/bookings" });
+  await waitFor(() => expect(screen.getByText("Cancelled here, calendar invite not removed yet")).toBeTruthy());
+  expect(screen.getByText("Cancelled")).toBeTruthy();
+  expect(screen.queryByText("Cancel")).toBeNull(); // nothing left to cancel on either
 });
 
 test("a completed, unreviewed booking shows a star rating prompt", async () => {
@@ -1373,7 +1506,11 @@ export default function MyBookingsScreen() {
               <Text style={styles.counselorName}>{item.counselors?.name}</Text>
               <Text style={styles.time}>{new Date(item.start_time).toLocaleString()}</Text>
               <Text style={styles.statusText}>
-                {isCancelled ? "Cancelled" : isPast ? "Completed" : "Upcoming"}
+                {isCancelled
+                  ? item.sync_status === "pending"
+                    ? "Cancelled here, calendar invite not removed yet"
+                    : "Cancelled"
+                  : isPast ? "Completed" : "Upcoming"}
               </Text>
 
               {!isCancelled && !isPast && (
@@ -1454,7 +1591,7 @@ Modify `app/_layout.jsx` to add the route:
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `npx jest __tests__/counselor-booking.test.jsx`
-Expected: PASS, 8 tests total.
+Expected: PASS, 11 tests total.
 
 - [ ] **Step 6: Run the full suite**
 

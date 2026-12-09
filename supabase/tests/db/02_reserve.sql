@@ -70,9 +70,9 @@ begin
   assert pg_temp.try_reserve(s2, c1, base) = 'exclusion', 'overlap with c1 booking at base';
 
   -- only the service role may call it
-  assert not has_function_privilege('anon', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text)', 'execute'), 'anon blocked';
-  assert not has_function_privilege('authenticated', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text)', 'execute'), 'authenticated blocked';
-  assert has_function_privilege('service_role', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text)', 'execute'), 'service_role allowed';
+  assert not has_function_privilege('anon', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text,text)', 'execute'), 'anon blocked';
+  assert not has_function_privilege('authenticated', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text,text)', 'execute'), 'authenticated blocked';
+  assert has_function_privilege('service_role', 'public.reserve_booking(uuid,uuid,timestamptz,timestamptz,text,text,text)', 'execute'), 'service_role allowed';
 end $$;
 
 rollback;
