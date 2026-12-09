@@ -526,6 +526,8 @@ try {
       const bookingsBefore = (await bookings()).length;
       const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
       eq(r.status, 409, `refused (${JSON.stringify(r.body)})`);
+      // A slot conflict is also 409 with nothing changed, so check WHY it was refused.
+      eq(/reconnect Google Calendar/.test(r.body?.error ?? ""), true, `refused for the missing account (${JSON.stringify(r.body)})`);
       eq((await gstate()).events.length, before, "no invite was sent");
       eq((await bookings()).length, bookingsBefore, "no booking was reserved");
     } finally {
