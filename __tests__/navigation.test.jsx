@@ -1,12 +1,13 @@
 jest.mock("../lib/supabase", () => ({
   ensureAnonymousSession: jest.fn().mockResolvedValue({ user: { id: "test-user" } }),
   signOutAndStartFresh: jest.fn().mockResolvedValue({ user: { id: "fresh-user" } }),
+  isAnonymousUser: jest.fn().mockResolvedValue(true),
 }));
 
 import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent } from "@testing-library/react-native";
 import { Alert } from "react-native";
-import { signOutAndStartFresh } from "../lib/supabase";
+import { signOutAndStartFresh, isAnonymousUser } from "../lib/supabase";
 
 test("app boots by redirecting to the Start Page", async () => {
   renderRouter("./app", { initialUrl: "/" });
@@ -126,47 +127,111 @@ test("Profile's Settings button navigates to the Settings screen", async () => {
   expect(screen).toHavePathname("/settings");
 });
 
-test("Settings' Log Out signs out of Supabase, then returns to the Start Page", async () => {
-  signOutAndStartFresh.mockClear();
-  renderRouter("./app", { initialUrl: "/settings" });
-
+// Log Out on an anonymous account is irreversible (no email or password to come back with), so the
+// student must confirm first.
+async function pressLogOut(alertSpy) {
   await act(async () => {
     fireEvent.press(screen.getByText("Log Out"));
   });
+  return alertSpy.mock.calls.at(-1)?.[2];
+}
+const confirmButton = (buttons) => buttons.find((b) => b.text === "Log out");
 
-  expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
-  expect(screen).toHavePathname("/start");
-});
-
-test("a failed Log Out tells the user and does NOT leave the Settings screen", async () => {
-  signOutAndStartFresh.mockClear();
-  signOutAndStartFresh.mockRejectedValueOnce(new Error("storage unavailable"));
-  const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-  renderRouter("./app", { initialUrl: "/settings" });
-
-  await act(async () => {
-    fireEvent.press(screen.getByText("Log Out"));
+describe("Settings Log Out", () => {
+  let alertSpy;
+  let warn;
+  beforeEach(() => {
+    signOutAndStartFresh.mockClear();
+    signOutAndStartFresh.mockResolvedValue({ user: { id: "fresh-user" } });
+    isAnonymousUser.mockResolvedValue(true);
+    alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    alertSpy.mockRestore();
+    warn.mockRestore();
   });
 
-  expect(alertSpy).toHaveBeenCalledWith("Couldn't log out", expect.any(String));
-  expect(screen).toHavePathname("/settings"); // still signed in, so the user must not think they are out
-  alertSpy.mockRestore();
-  warn.mockRestore();
-});
+  test("an anonymous student must confirm, and nothing happens until they do", async () => {
+    renderRouter("./app", { initialUrl: "/settings" });
 
-test("tapping Log Out twice only signs out once", async () => {
-  signOutAndStartFresh.mockClear();
-  renderRouter("./app", { initialUrl: "/settings" });
+    const buttons = await pressLogOut(alertSpy);
 
-  await act(async () => {
-    fireEvent.press(screen.getByText("Log Out"));
-    fireEvent.press(screen.getByText("Log Out"));
+    expect(alertSpy.mock.calls.at(-1)[0]).toBe("Log out?");
+    expect(alertSpy.mock.calls.at(-1)[1]).toMatch(/can.t get back|cannot get back/i);
+    expect(signOutAndStartFresh).not.toHaveBeenCalled();
+    expect(screen).toHavePathname("/settings");
+
+    await act(async () => {
+      await confirmButton(buttons).onPress();
+    });
+    expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname("/start");
   });
 
-  expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
-});
+  test("cancelling the confirmation keeps the student signed in, and Log Out still works afterwards", async () => {
+    renderRouter("./app", { initialUrl: "/settings" });
 
+    const first = await pressLogOut(alertSpy);
+    await act(async () => {
+      first.find((b) => b.style === "cancel").onPress();
+    });
+    expect(signOutAndStartFresh).not.toHaveBeenCalled();
+    expect(screen).toHavePathname("/settings");
+
+    const second = await pressLogOut(alertSpy); // the button is not stuck after a cancel
+    await act(async () => {
+      await confirmButton(second).onPress();
+    });
+    expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
+  });
+
+  test("a real (non-anonymous) account logs out straight away, with no warning about losing it", async () => {
+    isAnonymousUser.mockResolvedValue(false);
+    renderRouter("./app", { initialUrl: "/settings" });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Log Out"));
+    });
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname("/start");
+  });
+
+  test("if it cannot tell whether the account is anonymous, it warns (the safe default)", async () => {
+    isAnonymousUser.mockRejectedValue(new Error("storage unavailable"));
+    renderRouter("./app", { initialUrl: "/settings" });
+
+    await pressLogOut(alertSpy);
+
+    expect(alertSpy.mock.calls.at(-1)[0]).toBe("Log out?");
+  });
+
+  test("a failed sign-out tells the user and does NOT leave the Settings screen", async () => {
+    signOutAndStartFresh.mockRejectedValueOnce(new Error("storage unavailable"));
+    renderRouter("./app", { initialUrl: "/settings" });
+
+    const buttons = await pressLogOut(alertSpy);
+    await act(async () => {
+      await confirmButton(buttons).onPress();
+    });
+
+    expect(alertSpy).toHaveBeenLastCalledWith("Couldn't log out", expect.any(String));
+    expect(screen).toHavePathname("/settings"); // still signed in, so the user must not think they are out
+  });
+
+  test("tapping Log Out twice shows only one confirmation", async () => {
+    renderRouter("./app", { initialUrl: "/settings" });
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Log Out"));
+      fireEvent.press(screen.getByText("Log Out"));
+    });
+
+    expect(alertSpy.mock.calls.filter((c) => c[0] === "Log out?")).toHaveLength(1);
+  });
+});
 test("Settings does not offer Delete Account until deletion really works", async () => {
   renderRouter("./app", { initialUrl: "/settings" });
 

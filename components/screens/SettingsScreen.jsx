@@ -6,28 +6,50 @@ import PressableScale from "../PressableScale";
 import Screen from "../Screen";
 import { FadeInUp } from "../motion";
 import { COLORS, RADIUS, FONTS, TYPE, clay } from "../../constants/theme";
-import { signOutAndStartFresh } from "../../lib/supabase";
+import { isAnonymousUser, signOutAndStartFresh } from "../../lib/supabase";
 
 export default function SettingsScreen() {
   const [reminders, setReminders] = useState(true);
   const [visible, setVisible] = useState(true);
-  const loggingOut = useRef(false);
+  const busy = useRef(false); // true from the tap until the confirmation or the sign-out has finished
 
-  const logOut = async () => {
-    if (loggingOut.current) return; // ignore a second tap while signing out
-    loggingOut.current = true;
+  const runLogOut = async () => {
     try {
       await signOutAndStartFresh();
     } catch (error) {
       console.warn("Log out failed", error);
       Alert.alert("Couldn't log out", "Please check your connection and try again.");
+      busy.current = false;
       return; // still signed in, so stay here
-    } finally {
-      loggingOut.current = false;
     }
+    busy.current = false;
     router.replace("/(auth)/start");
   };
 
+  const onLogOutPress = async () => {
+    if (busy.current) return; // ignore a second tap while a confirmation or sign-out is in progress
+    busy.current = true;
+    let anonymous = true; // if we cannot tell, warn: that is the safe side
+    try {
+      anonymous = await isAnonymousUser();
+    } catch (error) {
+      console.warn("Could not check the account type", error);
+    }
+    if (!anonymous) {
+      await runLogOut();
+      return;
+    }
+    // An anonymous account has no email or password, so logging out is one-way.
+    Alert.alert(
+      "Log out?",
+      "This account has no password or email, so once you log out you can't get back to it. Any sessions you booked won't be reachable from this device.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => { busy.current = false; } },
+        { text: "Log out", style: "destructive", onPress: runLogOut },
+      ],
+      { cancelable: true, onDismiss: () => { busy.current = false; } }
+    );
+  };
   return (
     <Screen>
       <View style={styles.header}>
@@ -91,7 +113,7 @@ export default function SettingsScreen() {
         <FadeInUp delay={220}>
           <PressableScale
             style={styles.logoutButton}
-            onPress={logOut}
+            onPress={onLogOutPress}
           >
             <Ionicons name="log-out" size={22} color={COLORS.white} />
             <Text style={styles.logoutText}>Log Out</Text>
