@@ -125,12 +125,19 @@ Deno.serve(safe(async (req) => {
       // Cancel the reservation and queue the cancellation: if Google actually created the event
       // before the failure, the worker deletes it by its known id.
       console.error("Calendar event creation failed; cancelling the reservation:", error);
-      const { error: cancelError } = await admin
+      // Only if we STILL hold the lease: if it expired and the sync worker took the booking over, that
+      // writer is finishing the job and we must not cancel its booking or clear its lease.
+      const { data: cancelledRows, error: cancelError } = await admin
         .from("bookings")
         .update({ status: "cancelled", sync_status: "pending", sync_attempts: 0, sync_next_at: new Date().toISOString(), sync_lease_until: null, sync_lease_id: null })
-        .eq("id", reserved.id);
+        .eq("id", reserved.id)
+        .eq("sync_lease_id", lease)
+        .select("id");
       if (cancelError) console.error("Failed to cancel the reservation after a calendar failure:", cancelError);
-      throw new HttpError(502, "Could not create the calendar invite. Please try again.");
+      if (cancelledRows?.length) {
+        throw new HttpError(502, "Could not create the calendar invite. Please try again.");
+      }
+      console.error("Lost the sync lease while creating the invite; leaving the booking to its new owner");
     }
   }
 

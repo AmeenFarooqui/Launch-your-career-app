@@ -18,6 +18,10 @@ function fakeApi(event: Record<string, unknown> | null, readError = false) {
       calls.push("get");
       return readError ? Promise.reject(new Error("Google unreachable")) : Promise.resolve(event);
     },
+    discardMeetLink: () => {
+      calls.push("discard");
+      return Promise.resolve();
+    },
     createEvent: () => {
       calls.push("create");
       return Promise.resolve({
@@ -80,7 +84,7 @@ Deno.test("reconcileBooking - throws (so it is retried) while the Meet link is s
 Deno.test("reconcileBooking - a missing event is created (the request that should have made it died)", async () => {
   const { api, calls } = fakeApi(null);
   const result = await reconcileBooking({ ...booking, meet_link: null }, api);
-  assertEquals(calls, ["get", "create"]);
+  assertEquals(calls, ["get", "create"]); // no stored link, so nothing to discard
   assertEquals(result, { meet_link: "https://meet.example/created" });
 });
 
@@ -185,4 +189,22 @@ Deno.test("syncOne - a failure records the error against OUR lease and does not 
 Deno.test("syncOne - an acknowledgement the database rejects means the booking was re-queued", async () => {
   const { deps } = syncDeps({ acknowledge: () => Promise.resolve(false) });
   assertEquals(await syncOne({ id: "b1" }, deps), "requeued");
+});
+Deno.test("reconcileBooking - a recreated event DISCARDS the old stored link, so retries keep waiting for the new one", async () => {
+  // run 1: event missing -> recreated, but Google has not produced a link yet
+  const run1 = fakeApi(null);
+  run1.api.createEvent = () => {
+    run1.calls.push("create");
+    return Promise.resolve({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } });
+  };
+  await assertRejects(() => reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, run1.api));
+  assertEquals(run1.calls, ["get", "create", "discard"]); // the old link belonged to the deleted event
+
+  // run 2: the database now holds no link; the event exists but STILL has none -> must keep retrying
+  const run2 = fakeApi({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time } });
+  await assertRejects(() => reconcileBooking({ ...booking, meet_link: null }, run2.api));
+
+  // run 3: the new link appears
+  const run3 = fakeApi({ start: { dateTime: booking.start_time }, end: { dateTime: booking.end_time }, hangoutLink: "https://meet.example/new" });
+  assertEquals(await reconcileBooking({ ...booking, meet_link: null }, run3.api), { meet_link: "https://meet.example/new" });
 });

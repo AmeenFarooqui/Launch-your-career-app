@@ -45,9 +45,10 @@ begin
   perform public.release_sync_lease(b.id, lease_a);
   assert (select sync_lease_until from public.bookings where id = b.id) > now(), 'A releasing with its old id leaves B''s lease in place';
   assert public.acquire_sync_lease(b.id, 60) is null, 'so a third writer is still kept out';
-  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', null, lease_a);
-  assert r = true, 'A''s acknowledgement of a state that really matches is still accepted';
-  assert (select sync_lease_until from public.bookings where id = b.id) > now(), 'but it does not clear B''s lease either';
+  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', 'https://meet.example/hijack', lease_a);
+  assert r = false, 'A, whose lease was taken over, can no longer acknowledge';
+  assert (select meet_link from public.bookings where id = b.id) = 'https://meet.example/x', 'and cannot replace the Meet link';
+  assert (select sync_lease_until from public.bookings where id = b.id) > now(), 'B''s lease is untouched';
   assert public.acquire_sync_lease(b.id, 60) is null, 'still held by B';
 
   -- B releasing with its own id frees it
@@ -55,6 +56,12 @@ begin
   lease_a := public.acquire_sync_lease(b.id, 60);
   assert lease_a is not null, 'free after the owner releases';
   perform public.release_sync_lease(b.id, lease_a);
+
+  -- an expired lease that NOBODY took over may still be used to acknowledge
+  lease_a := public.acquire_sync_lease(b.id, 60);
+  update public.bookings set sync_lease_until = now() - interval '1 second' where id = b.id;
+  r := public.mark_booking_synced(b.id, b.start_time, b.end_time, 'confirmed', null, lease_a);
+  assert r = true, 'the owner of an expired but untaken lease can still acknowledge';
 
   -- the worker does not claim a leased row
   update public.bookings set sync_status = 'pending', sync_attempts = 0, sync_next_at = now() where id = b.id;

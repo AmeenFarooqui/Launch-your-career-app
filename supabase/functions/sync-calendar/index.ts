@@ -61,6 +61,9 @@ Deno.serve(safe(async (req) => {
           getEvent: (id) => getCalendarEvent(access, "primary", id),
           patchEvent: (id, patch, etag) => patchCalendarEvent(access, "primary", id, patch, undefined, etag),
           deleteEvent: (id) => deleteCalendarEvent(access, "primary", id),
+          discardMeetLink: async (bookingId) => {
+            await admin.from("bookings").update({ meet_link: null }).eq("id", bookingId);
+          },
           createEvent: async (b) => {
             // The addresses recorded when the booking was reserved, never the editable profile.
             const { data: recipients } = await admin

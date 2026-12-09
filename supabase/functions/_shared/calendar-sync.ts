@@ -4,6 +4,8 @@ export interface SyncApi {
   createEvent(booking: SyncableBooking): Promise<Record<string, any>>;
   patchEvent(eventId: string, patch: Record<string, unknown>, etag?: string): Promise<Record<string, any>>;
   deleteEvent(eventId: string): Promise<void>;
+  // Forget the stored Meet link: it belonged to an event that no longer exists.
+  discardMeetLink(bookingId: string): Promise<void>;
 }
 
 export interface SyncableBooking {
@@ -54,6 +56,9 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
     // The booking was reserved but the request that should have created the event died.
     event = await api.createEvent(booking);
     recreated = true;
+    // The stored link (if any) belonged to the deleted event. Drop it NOW: if the new event has no
+    // link yet this run will fail and be retried, and a retry must not mistake the old link for current.
+    if (booking.meet_link) await api.discardMeetLink(booking.id);
   } else if (
     // Only patch when the times differ: a patch makes Google email every attendee.
     !sameInstant(event.start?.dateTime, booking.start_time) ||

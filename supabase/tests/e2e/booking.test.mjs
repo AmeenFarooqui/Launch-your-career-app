@@ -318,6 +318,29 @@ try {
     eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
     eq(row.sync_status, "synced", "booking synced");
   });
+  await test("a create request that LOST its lease does not cancel the booking a new owner is finishing", async () => {
+    const day = pickOnDistinctDays(slots30, 11)[10];
+    await gpost("/__fail", { delayNextCreateMs: 3500 }); // longer than the 2s client timeout, so our create fails
+    const inFlight = call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    let row;
+    for (let i = 0; i < 20 && !row; i++) {
+      await sleep(100);
+      row = (await bookings()).find((b) => new Date(b.start_time).toISOString() === day);
+    }
+    ok(row, "the reservation exists while the invite is being created");
+    // the lease expires and recovery takes the booking over
+    await admin.from("bookings").update({ sync_lease_until: new Date(Date.now() - 1000).toISOString() }).eq("id", row.id);
+    const { data: newOwner } = await admin.rpc("acquire_sync_lease", { p_booking: row.id, p_seconds: 60 });
+    ok(newOwner, "the new owner took the lease");
+    const r = await inFlight; // our create times out and its failure handler runs
+    eq(r.status, 200, `the booking is reported, not failed (${JSON.stringify(r.body)})`);
+    const after = await rowOf(row.id);
+    eq(after.status, "confirmed", "the booking was NOT cancelled");
+    eq(after.sync_lease_id, newOwner, "the new owner's lease is untouched");
+    await admin.rpc("release_sync_lease", { p_booking: row.id, p_lease: newOwner });
+    await sleep(2000); // the slow invite finally lands at Google
+    eq((await call("cancel-booking", { booking_id: row.id }, TOKEN)).status, 200, "clean up");
+  });
   await test("if the worker already created the event, the original request adopts it instead of cancelling", async () => {
     const day = pickOnDistinctDays(slots30, 9)[8];
     await gpost("/__fail", { conflictNextCreate: true });

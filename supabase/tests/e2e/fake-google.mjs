@@ -3,7 +3,7 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, conflictNextCreate: bool}
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, conflictNextCreate: bool}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -54,6 +54,12 @@ export function startFakeGoogle(port = 54399) {
       const id = m[1];
       if (req.method === "POST") {
         if (fail.create) return send(res, 500, { error: "boom" });
+        // Simulates a slow create: the event is only made after this many milliseconds.
+        if (fail.delayNextCreateMs) {
+          const ms = fail.delayNextCreateMs;
+          fail.delayNextCreateMs = 0;
+          await new Promise((r) => setTimeout(r, ms));
+        }
         // Simulates the sync worker having created this very event an instant earlier.
         if (fail.conflictNextCreate && body.id) {
           fail.conflictNextCreate = false;
