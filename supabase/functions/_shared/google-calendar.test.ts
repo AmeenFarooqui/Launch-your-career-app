@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { getAccessToken, GoogleTokenError, freeBusyQuery, createCalendarEvent, getCalendarEvent, deleteCalendarEvent } from "./google-calendar.ts";
+import { getAccessToken, GoogleTokenError, freeBusyQuery, createCalendarEvent, getCalendarEvent, deleteCalendarEvent, patchCalendarEvent, GoogleApiError } from "./google-calendar.ts";
 
 function fakeFetch(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status });
@@ -89,4 +89,18 @@ Deno.test("deleteCalendarEvent - an event that is already gone counts as deleted
   await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" }));
   await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(410, { error: "gone" }));
   await assertRejects(() => deleteCalendarEvent("tok", "primary", "evt", fakeFetch(500, { error: "boom" })));
+});
+Deno.test("createCalendarEvent - a rejected event carries its HTTP status (409 = id already exists)", async () => {
+  const err = await createCalendarEvent("tok", "primary", { id: "abc" }, fakeFetch(409, { error: "identifier already exists" })).catch((e) => e);
+  assertEquals(err instanceof GoogleApiError && err.status, 409);
+});
+Deno.test("patchCalendarEvent - sends If-Match when given an etag, and a 412 is a GoogleApiError", async () => {
+  let ifMatch: string | null = null;
+  const capturing = ((_url: string, init: RequestInit) => {
+    ifMatch = new Headers(init.headers).get("If-Match");
+    return Promise.resolve(new Response(JSON.stringify({ error: "precondition failed" }), { status: 412 }));
+  }) as unknown as typeof fetch;
+  const err = await patchCalendarEvent("tok", "primary", "evt", { summary: "x" }, capturing, '"v1"').catch((e) => e);
+  assertEquals(ifMatch, '"v1"');
+  assertEquals(err instanceof GoogleApiError && err.status, 412);
 });

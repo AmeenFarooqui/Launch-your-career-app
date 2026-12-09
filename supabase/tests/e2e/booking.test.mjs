@@ -236,22 +236,21 @@ try {
     eq((await rowOf(victim.id)).sync_status, "synced", "row synced");
   });
 
-  await test("a SLOW older Google write cannot leave the invite at the old time", async () => {
+  await test("a slow Google write cannot be overtaken by a newer one, and the booking ends at the newest time", async () => {
     const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
     const older = r60.body.slots.at(-9);
     const newer = r60.body.slots.at(-12);
-    await gpost("/__fail", { delayNextPatchMs: 2500 }); // the FIRST patch (the older change) is slow
+    await gpost("/__fail", { delayNextPatchMs: 1500 }); // the FIRST patch (the older change) is slow but inside the client timeout
     const slowRequest = call("reschedule-booking", { booking_id: made[0].id, new_start_time: older, new_duration_minutes: 60 }, TOKEN);
-    await sleep(900);
+    await sleep(500);
     const fast = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
     eq(fast.status, 200, `newer reschedule (${JSON.stringify(fast.body)})`);
-    eq(fast.body.sync_status, "synced", "the newer change reached Google first");
+    eq(fast.body.sync_status, "pending", "the newer request must not write to Google while the older one holds the lease");
     const slow = await slowRequest;
     eq(slow.status, 200, `older reschedule (${JSON.stringify(slow.body)})`);
     eq(slow.body.sync_status, "pending", "the older change must NOT claim to be in sync");
-    // Google now holds the OLDER time, because the slow write landed last ...
-    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), older, "calendar was overwritten with the older time");
-    // ... but the database knows it is wrong and has queued the repair
+    // Google holds the older time (only the slow request wrote), but the database knows it is not final
+    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), older, "only the older write reached Google");
     const row = await rowOf(made[0].id);
     eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
     eq(row.sync_status, "pending", "booking re-queued");
@@ -300,6 +299,77 @@ try {
     await call("cancel-booking", { booking_id: again.body.booking.id }, TOKEN);
   });
 
+  await test("a write that lands AFTER its request timed out is rejected by Google (412) and cannot overwrite a newer one", async () => {
+    const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
+    const older = r60.body.slots.at(-24);
+    const newer = r60.body.slots.at(-27);
+    await gpost("/__fail", { delayNextPatchMs: 4500 }); // Google receives it, but only applies it after we gave up (2s)
+    const a = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: older, new_duration_minutes: 60 }, TOKEN);
+    eq(a.status, 200, `older reschedule (${JSON.stringify(a.body)})`);
+    eq(a.body.sync_status, "pending", "timed out, so it is reported pending");
+    const b = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
+    eq(b.status, 200, `newer reschedule (${JSON.stringify(b.body)})`);
+    eq(b.body.sync_status, "synced", "the lease was free again and the newer write went through");
+    await sleep(3500); // now the old request finally reaches Google
+    const ev = await eventOf(made[0].google_event_id);
+    ok((ev.rejected ?? 0) >= 1, "Google rejected the late stale write");
+    eq(new Date(ev.start.dateTime).toISOString(), newer, "the invite still has the newer time");
+    const row = await rowOf(made[0].id);
+    eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
+    eq(row.sync_status, "synced", "booking synced");
+  });
+  await test("a create request that LOST its lease does not cancel the booking a new owner is finishing", async () => {
+    const day = pickOnDistinctDays(slots30, 11)[10];
+    await gpost("/__fail", { delayNextCreateMs: 3500 }); // longer than the 2s client timeout, so our create fails
+    const inFlight = call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    let row;
+    for (let i = 0; i < 20 && !row; i++) {
+      await sleep(100);
+      row = (await bookings()).find((b) => new Date(b.start_time).toISOString() === day);
+    }
+    ok(row, "the reservation exists while the invite is being created");
+    // the lease expires and recovery takes the booking over
+    await admin.from("bookings").update({ sync_lease_until: new Date(Date.now() - 1000).toISOString() }).eq("id", row.id);
+    const { data: newOwner } = await admin.rpc("acquire_sync_lease", { p_booking: row.id, p_seconds: 60 });
+    ok(newOwner, "the new owner took the lease");
+    const r = await inFlight; // our create times out and its failure handler runs
+    eq(r.status, 200, `the booking is reported, not failed (${JSON.stringify(r.body)})`);
+    const after = await rowOf(row.id);
+    eq(after.status, "confirmed", "the booking was NOT cancelled");
+    eq(after.sync_lease_id, newOwner, "the new owner's lease is untouched");
+    await admin.rpc("release_sync_lease", { p_booking: row.id, p_lease: newOwner });
+    await sleep(2000); // the slow invite finally lands at Google
+    eq((await call("cancel-booking", { booking_id: row.id }, TOKEN)).status, 200, "clean up");
+  });
+  await test("if the worker already created the event, the original request adopts it instead of cancelling", async () => {
+    const day = pickOnDistinctDays(slots30, 9)[8];
+    await gpost("/__fail", { conflictNextCreate: true });
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
+    const row = await rowOf(r.body.booking.id);
+    eq(row.status, "confirmed", "booking stays confirmed");
+    eq(row.sync_status, "synced", "synced");
+    ok(row.meet_link?.startsWith("https://meet.example/"), "link taken from the existing event");
+    eq((await gstate()).events.filter((e) => e.id === row.google_event_id).length, 1, "exactly one event");
+    await call("cancel-booking", { booking_id: row.id }, TOKEN);
+  });
+  await test("the worker will not create an invite from recipients that were only back-filled (unconfirmed)", async () => {
+    const day = pickOnDistinctDays(slots30, 10)[9];
+    const eventId = "legacyrecipients" + RUN.replace(/[^0-9a-v]/g, "0");
+    const end = new Date(new Date(day).getTime() + 30 * 60000).toISOString();
+    const { data: reserved, error } = await admin.rpc("reserve_booking", {
+      p_student: STUDENT, p_counselor: COUNSELOR, p_start: day, p_end: end, p_meet_link: null, p_event_id: eventId,
+    });
+    ok(!error, `reserve (${error?.message})`);
+    await admin.from("booking_recipients").update({ confirmed: false }).eq("booking_id", reserved.id);
+    await dueNow(reserved.id);
+    eq((await syncWorker()).body.failed, 1, "worker refused");
+    eq(await eventOf(eventId), undefined, "no invite was created");
+    ok((await rowOf(reserved.id)).sync_error?.includes("unconfirmed"), "the reason is recorded for an operator");
+    await call("cancel-booking", { booking_id: reserved.id }, TOKEN); // free the cap for the next test
+    await dueNow(reserved.id);
+    await syncWorker();
+  });
   await test("a booking whose request died before creating the invite gets its event from the worker", async () => {
     const day = pickOnDistinctDays(slots30, 8)[7];
     const eventId = "crashrecovery" + RUN.replace(/[^0-9a-v]/g, "0");
@@ -310,11 +380,14 @@ try {
     });
     ok(!error, `reserve (${error?.message})`);
     eq(await eventOf(eventId), undefined, "no event exists yet");
+    // the profile is edited after the reservation: the invite must still go to the reserved addresses
+    await studentUser.client.from("profiles").update({ email: "changed@example.com", guardian_email: "stranger@example.com" }).eq("id", STUDENT);
     await dueNow(reserved.id);
     ok((await syncWorker()).body.synced >= 1, "worker created the event");
     const ev = await eventOf(eventId);
     ok(ev, "event now exists under the reserved id");
-    eq(ev.attendees.map((a) => a.email).join(","), "student@example.com,guardian@example.com", "same attendees as a normal booking");
+    eq(ev.attendees.map((a) => a.email).join(","), "student@example.com,guardian@example.com", "invite went to the addresses recorded at reservation, not the edited profile");
+    await studentUser.client.from("profiles").update({ email: "student@example.com", guardian_email: "guardian@example.com" }).eq("id", STUDENT);
     eq(ev.guestsCanInviteOthers, false, "guests cannot invite others");
     const row = await rowOf(reserved.id);
     ok(row.meet_link?.startsWith("https://meet.example/"), "link stored");

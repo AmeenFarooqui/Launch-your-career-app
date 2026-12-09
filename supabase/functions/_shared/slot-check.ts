@@ -18,7 +18,7 @@ export async function requireOpenSlot(
   startIso: string,
   durationMinutes: number,
   ignoreBusy?: { start: string; end: string },
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl?: typeof fetch, // tests only; leaving it undefined keeps the timed Google client
 ): Promise<void> {
   if (!counselor.timezone) throw new HttpError(404, "Counselor is not bookable");
   const now = new Date();

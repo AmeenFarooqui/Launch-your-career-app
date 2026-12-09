@@ -3,7 +3,7 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number}
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, corruptPatchMs: number, conflictNextCreate: bool}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -54,9 +54,21 @@ export function startFakeGoogle(port = 54399) {
       const id = m[1];
       if (req.method === "POST") {
         if (fail.create) return send(res, 500, { error: "boom" });
+        // Simulates a slow create: the event is only made after this many milliseconds.
+        if (fail.delayNextCreateMs) {
+          const ms = fail.delayNextCreateMs;
+          fail.delayNextCreateMs = 0;
+          await new Promise((r) => setTimeout(r, ms));
+        }
+        // Simulates the sync worker having created this very event an instant earlier.
+        if (fail.conflictNextCreate && body.id) {
+          fail.conflictNextCreate = false;
+          events.set(body.id, { ...body, etag: '"1"', query: {}, hangoutLink: `https://meet.example/${body.id}` });
+          return send(res, 409, { error: "identifier already exists" });
+        }
         // Like Google: a caller-chosen id is kept, and reusing one is a 409.
         if (body.id && events.has(body.id)) return send(res, 409, { error: "identifier already exists" });
-        const ev = { ...body, id: body.id ?? `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };
+        const ev = { ...body, id: body.id ?? `evt-${++counter}`, etag: '"1"', query: Object.fromEntries(url.searchParams) };
         if (!fail.conference) ev.hangoutLink = `https://meet.example/${ev.id}`;
         events.set(ev.id, ev);
         return send(res, 200, ev);
@@ -65,7 +77,8 @@ export function startFakeGoogle(port = 54399) {
       if (!ev) return send(res, 404, { error: "not found" });
       // Google finishes creating the Meet link some time after the event exists.
       if (!ev.hangoutLink && !fail.conference && req.method !== "DELETE") ev.hangoutLink = `https://meet.example/${ev.id}`;
-      if (req.method === "GET") return send(res, 200, ev);
+      // Like Google: a deleted event can still be read, with status "cancelled".
+      if (req.method === "GET") return send(res, 200, ev.deleted ? { ...ev, status: "cancelled" } : ev);
       if (req.method === "PATCH") {
         if (fail.patch) return send(res, 500, { error: "boom" });
         // Simulates a slow request: the NEXT patch only lands after this many milliseconds.
@@ -74,7 +87,20 @@ export function startFakeGoogle(port = 54399) {
           fail.delayNextPatchMs = 0;
           await new Promise((r) => setTimeout(r, ms));
         }
+        // Optimistic concurrency like Google: a stale If-Match (the event changed since it was read) is a 412.
+        const ifMatch = req.headers["if-match"];
+        if (ifMatch && ifMatch !== ev.etag) {
+          ev.rejected = (ev.rejected ?? 0) + 1;
+          return send(res, 412, { error: "precondition failed" });
+        }
         Object.assign(ev, body);
+        // Test switch: Google "applies" the move to the WRONG time, so a verifier that only trusts 200s would miss it.
+        if (fail.corruptPatchMs && ev.start?.dateTime) {
+          const shift = (d) => new Date(new Date(d).getTime() + fail.corruptPatchMs).toISOString();
+          ev.start = { dateTime: shift(ev.start.dateTime) };
+          ev.end = { dateTime: shift(ev.end.dateTime) };
+        }
+        ev.etag = `"${Number(ev.etag.slice(1, -1)) + 1}"`;
         ev.patched = (ev.patched ?? 0) + 1;
         return send(res, 200, ev);
       }
