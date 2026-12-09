@@ -30,7 +30,7 @@ Additional setup required for the counselor-booking backend (`supabase/functions
 6. Deploy the Edge Functions to the real project — `npx supabase functions deploy` has not been run yet.
 7. In the Supabase dashboard, create a Database Webhook (Database → Webhooks) on `public.counselors`, event **Update**, calling the `deactivate-counselor` Edge Function with an `Authorization: Bearer <service role key>` header. The function ignores updates unless `approved` flips from true to false, and then cancels that counselor's upcoming bookings. It is not wired up by a migration because that would put the service key in the repo.
 8. Schedule the `sync-calendar` function (for example every 5 minutes) with the service-role key, using Supabase Cron or pg_cron with pg_net. It retries Google Calendar changes that failed (a reschedule, a cancellation, a Meet link that was still being created) and is what keeps invites in step with the database. Without it a failed Google call stays "pending" forever.
-9. Before treating the real-Google check as a release signal, strengthen `supabase/tests/verify-booking-lifecycle.mjs`: it currently accepts HTTP 200 for reschedule and cancel, and both can legitimately report `sync_status: "pending"`. Use two controlled inboxes and verify the actual event time, the video link and the final cancellation on the test calendar. `supabase/tests/verify-booking-lifecycle.mjs` (the end-to-end booking lifecycle integration script) exists but has never been run. It requires a real Google account and manual OAuth setup (see the script's header comment / Task 12 of the counselor-booking plan for the exact steps) before it can verify the full booking lifecycle.
+9. Run the real-Google check, `node supabase/tests/verify-booking-lifecycle.mjs`, against a dedicated TEST counselor and calendar and two inboxes you control (its header comment lists the environment variables; keep them local and never commit them). It books, reschedules and cancels one session as a fresh test student and, after every step, reads the event back from Google to verify the event id, start and end times, attendees, video link and final cancellation. It waits (bounded) for pending syncs and exits non-zero on any mismatch or timeout. Email delivery cannot be read from the script, so afterwards check the two inboxes by hand for the invitation, the update and the cancellation.
 
 
 ## Testing the backend locally
@@ -48,6 +48,7 @@ Start the functions in one terminal, then run the tests in another:
 ```
 npx supabase functions serve --env-file supabase/tests/e2e/e2e.env
 node supabase/tests/e2e/booking.test.mjs
+node supabase/tests/e2e/lifecycle-verifier.test.mjs   # checks the real-Google verifier script itself against the fake
 ```
 
 The shared helper tests in `supabase/functions/_shared/*.test.ts` are Deno tests (`deno test supabase/functions/_shared`).

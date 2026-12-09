@@ -3,7 +3,7 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, conflictNextCreate: bool}
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, corruptPatchMs: number, conflictNextCreate: bool}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -77,7 +77,8 @@ export function startFakeGoogle(port = 54399) {
       if (!ev) return send(res, 404, { error: "not found" });
       // Google finishes creating the Meet link some time after the event exists.
       if (!ev.hangoutLink && !fail.conference && req.method !== "DELETE") ev.hangoutLink = `https://meet.example/${ev.id}`;
-      if (req.method === "GET") return send(res, 200, ev);
+      // Like Google: a deleted event can still be read, with status "cancelled".
+      if (req.method === "GET") return send(res, 200, ev.deleted ? { ...ev, status: "cancelled" } : ev);
       if (req.method === "PATCH") {
         if (fail.patch) return send(res, 500, { error: "boom" });
         // Simulates a slow request: the NEXT patch only lands after this many milliseconds.
@@ -93,6 +94,12 @@ export function startFakeGoogle(port = 54399) {
           return send(res, 412, { error: "precondition failed" });
         }
         Object.assign(ev, body);
+        // Test switch: Google "applies" the move to the WRONG time, so a verifier that only trusts 200s would miss it.
+        if (fail.corruptPatchMs && ev.start?.dateTime) {
+          const shift = (d) => new Date(new Date(d).getTime() + fail.corruptPatchMs).toISOString();
+          ev.start = { dateTime: shift(ev.start.dateTime) };
+          ev.end = { dateTime: shift(ev.end.dateTime) };
+        }
         ev.etag = `"${Number(ev.etag.slice(1, -1)) + 1}"`;
         ev.patched = (ev.patched ?? 0) + 1;
         return send(res, 200, ev);
