@@ -8,7 +8,8 @@
 //
 // Setup (a dedicated TEST counselor and calendar, never a real person's):
 //   - the counselor is approved, calendar_connected, has a timezone, working hours, and offers 30 and 60
-//     minute sessions; their Google refresh token is saved (save-calendar-token)
+//     minute sessions; their Google refresh token is saved (save-calendar-token). The token must be
+//     granted with the `openid` scope as well as the calendar scopes, or save-calendar-token refuses it
 //   - two inboxes you control: STUDENT_EMAIL and GUARDIAN_EMAIL
 // Required environment:
 //   SUPABASE_URL, SUPABASE_ANON_KEY, TEST_COUNSELOR_ID, STUDENT_EMAIL, GUARDIAN_EMAIL,

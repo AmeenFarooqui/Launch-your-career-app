@@ -1,5 +1,5 @@
 // supabase/functions/cancel-booking/index.ts
-import { getAccessToken, deleteCalendarEvent } from "../_shared/google-calendar.ts";
+import { getGoogleAccess, deleteBookingEvent } from "../_shared/google-calendar.ts";
 import { canCancelOrReschedule } from "../_shared/booking-rules.ts";
 import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
@@ -13,7 +13,7 @@ Deno.serve(safe(async (req) => {
 
   const { data: booking, error: bookingError } = await admin
     .from("bookings")
-    .select("student_id, counselor_id, start_time, end_time, status, google_event_id")
+    .select("student_id, counselor_id, start_time, end_time, status, google_event_id, calendar_id")
     .eq("id", booking_id)
     .single();
   if (bookingError || !booking) throw new HttpError(404, "Booking not found");
@@ -49,13 +49,15 @@ Deno.serve(safe(async (req) => {
         .eq("counselor_id", booking.counselor_id)
         .single();
       if (!tokenRow) throw new Error("Counselor has no calendar token");
-      const accessToken = await getAccessToken(tokenRow.refresh_token);
-      await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
+      // Throws unless the deletion is proven on the calendar the booking was made on.
+      await deleteBookingEvent(await getGoogleAccess(tokenRow.refresh_token), booking);
       const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: booking.start_time, p_end: booking.end_time, p_status: "cancelled", p_lease: lease });
       if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
       syncStatus = acked ? "synced" : "pending";
     } catch (error) {
       console.error(`Failed to delete calendar event for booking ${booking_id}; the sync worker will retry:`, error);
+      // Leave the reason on the row (still under our lease) so an unresolved cancellation is visible.
+      await admin.from("bookings").update({ sync_error: String(error).slice(0, 500) }).eq("id", booking_id).eq("sync_lease_id", lease);
       await admin.rpc("release_sync_lease", { p_booking: booking_id, p_lease: lease });
     }
   }

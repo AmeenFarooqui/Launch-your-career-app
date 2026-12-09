@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { getAccessToken, GoogleTokenError, freeBusyQuery, createCalendarEvent, getCalendarEvent, deleteCalendarEvent, patchCalendarEvent, GoogleApiError } from "./google-calendar.ts";
+import { getAccessToken, getGoogleAccess, deleteBookingEvent, GoogleTokenError, freeBusyQuery, createCalendarEvent, getCalendarEvent, deleteCalendarEvent, patchCalendarEvent, GoogleApiError } from "./google-calendar.ts";
 
 function fakeFetch(status: number, body: unknown) {
   return async () => new Response(JSON.stringify(body), { status });
@@ -8,6 +8,24 @@ function fakeFetch(status: number, body: unknown) {
 Deno.test("getAccessToken - returns the access token on success", async () => {
   const token = await getAccessToken("refresh-abc", fakeFetch(200, { access_token: "new-token" }));
   assertEquals(token, "new-token");
+});
+
+Deno.test("getGoogleAccess - the account comes from the id_token in the SAME token response", async () => {
+  Deno.env.set("GOOGLE_CLIENT_ID", "client-1");
+  const b64 = (o: unknown) => btoa(JSON.stringify(o));
+  const idToken = `${b64({})}.${b64({ iss: "https://accounts.google.com", aud: "client-1", sub: "acct-9" })}.sig`;
+  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t", id_token: idToken })), { accessToken: "t", accountId: "acct-9" });
+  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t" })), { accessToken: "t", accountId: null }, "no openid scope: unknown");
+});
+
+Deno.test("deleteBookingEvent - a 404 is only a deletion on the account the booking was made on", async () => {
+  const booking = { google_event_id: "evt", calendar_id: "acct-a" };
+  await deleteBookingEvent({ accessToken: "t", accountId: "acct-a" }, booking, fakeFetch(404, {}));
+  await assertRejects(() => deleteBookingEvent({ accessToken: "t", accountId: "acct-b" }, booking, fakeFetch(404, {})), Error, "could not be verified");
+  await assertRejects(() => deleteBookingEvent({ accessToken: "t", accountId: null }, booking, fakeFetch(404, {})), Error, "could not be verified");
+  // Google deleted it, or says it was already deleted HERE: proof on any account
+  await deleteBookingEvent({ accessToken: "t", accountId: "acct-b" }, booking, async () => new Response(null, { status: 204 }));
+  await deleteBookingEvent({ accessToken: "t", accountId: "acct-b" }, booking, fakeFetch(410, {}));
 });
 
 Deno.test("getAccessToken - throws GoogleTokenError on invalid_grant", async () => {
@@ -87,8 +105,8 @@ Deno.test("getCalendarEvent - returns null for a missing event but throws on oth
 });
 
 Deno.test("deleteCalendarEvent - an event that is already gone counts as deleted", async () => {
-  await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" }));
-  await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(410, { error: "gone" }));
+  assertEquals(await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" })), false, "404: not on this calendar");
+  assertEquals(await deleteCalendarEvent("tok", "primary", "evt", fakeFetch(410, { error: "gone" })), true, "410: already deleted here");
   await assertRejects(() => deleteCalendarEvent("tok", "primary", "evt", fakeFetch(500, { error: "boom" })));
 });
 Deno.test("createCalendarEvent - a rejected event carries its HTTP status (409 = id already exists)", async () => {

@@ -1,8 +1,7 @@
 // supabase/functions/save-calendar-token/index.ts
-import { getAccessToken, GoogleTokenError } from "../_shared/google-calendar.ts";
+import { getGoogleAccess, GoogleTokenError } from "../_shared/google-calendar.ts";
 import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
-import { googleAccountId } from "../_shared/identity.ts";
 
 Deno.serve(safe(async (req) => {
   const user = await requireUser(req);
@@ -11,11 +10,17 @@ Deno.serve(safe(async (req) => {
 
   // Prove the token works with our OAuth client before storing it. A random string, or a token
   // from another OAuth client, fails here. Approval stays manual, so a junk counselors row is harmless.
+  // The account is read from Google's answer for THIS token, never from the Supabase login, which
+  // could be a different Google account than the one that granted the token.
+  let accountId: string | null;
   try {
-    await getAccessToken(refresh_token);
+    ({ accountId } = await getGoogleAccess(refresh_token));
   } catch (error) {
     if (error instanceof GoogleTokenError) throw new HttpError(400, "That Google token is not valid");
     throw error;
+  }
+  if (!accountId) {
+    throw new HttpError(400, "Google did not say which account this token belongs to. Reconnect and include the openid permission.");
   }
 
   const admin = adminClient();
@@ -33,7 +38,7 @@ Deno.serve(safe(async (req) => {
     .upsert(
       // calendar_id: which Google account this token belongs to, so a later reconnect with a DIFFERENT
       // account is never mistaken for "the counselor deleted every event".
-      { counselor_id: user.id, refresh_token, calendar_id: googleAccountId(user) },
+      { counselor_id: user.id, refresh_token, calendar_id: accountId },
       { onConflict: "counselor_id" },
     );
   if (tokenError) {

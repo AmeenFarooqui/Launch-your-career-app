@@ -478,20 +478,47 @@ try {
     eq(ev.deleted, true, "the deleted event stayed deleted");
     eq(ev.patched, undefined, "and was never patched back to life");
   });
-  const setCalendarIdentity = (id) => admin.from("counselor_tokens").update({ calendar_id: id }).eq("counselor_id", COUNSELOR);
+  // Swap ONLY the stored refresh token, the way a reconnect would; the token row's calendar_id is left
+  // stale on purpose, so nothing can pass by trusting it: the account must come from the credential.
+  const connectGoogle = (refresh) => admin.from("counselor_tokens").update({ refresh_token: refresh }).eq("counselor_id", COUNSELOR);
 
-  await test("a missing event is NOT a deletion when the counselor has connected a different Google account", async () => {
+  await test("two accounts: reconnecting B while A's event exists neither cancels the booking nor fakes a cancellation", async () => {
     const { row } = await bookSynced(11);
-    eq(row.calendar_id, "cal-e2e", "the booking is bound to the calendar it was made on");
-    await setCalendarIdentity("someone-else"); // reconnected another account: old events are simply not visible
-    await gpost("/__purge", { id: row.google_event_id });
-    await uncheck(row.id);
-    const w = await syncWorker();
-    await setCalendarIdentity("cal-e2e");
-    eq(w.body.verified.cancelled, 0, "nothing cancelled");
-    eq(w.body.verified.unverifiable, 1, "reported as unverifiable, for a person to look at");
-    eq((await rowOf(row.id)).status, "confirmed", "the valid booking is untouched");
-    await call("cancel-booking", { booking_id: row.id }, TOKEN);
+    eq(row.calendar_id, "cal-e2e", "the booking is bound to account A, where its invite was created");
+    await connectGoogle("other"); // account B: A's event still exists, it is just not visible from B
+    try {
+      await uncheck(row.id);
+      const w = await syncWorker();
+      eq(w.body.verified.cancelled, 0, "the spot-check cancels nothing");
+      eq(w.body.verified.unverifiable, 1, "reported as unverifiable");
+      ok(w.body.unverifiableIds?.includes(row.id), "and names the booking");
+      const checked = await rowOf(row.id);
+      eq(checked.status, "confirmed", "the booking survives the spot-check");
+      ok(checked.sync_error?.includes("could not be verified"), `the reason is on the row: ${checked.sync_error}`);
+
+      const c = await call("cancel-booking", { booking_id: row.id }, TOKEN);
+      eq(c.status, 200, "the student's cancellation is accepted");
+      eq(c.body.sync_status, "pending", "but reported as NOT synced");
+      const after = await rowOf(row.id);
+      eq(after.sync_status, "pending", "the cancellation stays visibly unresolved");
+      ok(after.sync_error?.includes("could not be verified"), `with the reason: ${after.sync_error}`);
+      eq((await eventOf(row.google_event_id)).deleted, undefined, "the invite on A is still live, and nobody pretends otherwise");
+
+      await dueNow(row.id);
+      await syncWorker();
+      eq((await rowOf(row.id)).sync_status, "pending", "the worker does not acknowledge it from B either");
+    } finally {
+      await connectGoogle("good");
+    }
+    await dueNow(row.id);
+    await syncWorker();
+    eq((await rowOf(row.id)).sync_status, "synced", "back on A, the deletion is verified and acknowledged");
+    eq((await eventOf(row.google_event_id)).deleted, true, "and A's invite is really deleted");
+  });
+
+  await test("a token without an account (no openid scope) cannot be saved", async () => {
+    const r = await call("save-calendar-token", { refresh_token: "no-openid" }, TOKEN);
+    eq(r.status, 400, `status (${JSON.stringify(r.body)})`);
   });
 
   await test("an invite that was created and then vanished is cancelled, never recreated behind the counselor's back", async () => {
@@ -519,16 +546,15 @@ try {
     await gpost("/__fail", { conference: false });
     const id = r.body.booking.id;
     const eventId = (await rowOf(id)).google_event_id;
-    await setCalendarIdentity("someone-else");
-    await gpost("/__purge", { id: eventId });
+    await connectGoogle("other"); // A's invite still exists; B cannot see it
     await dueNow(id);
     const w = await syncWorker();
-    await setCalendarIdentity("cal-e2e");
+    await connectGoogle("good");
     eq(w.body["calendar-cancelled"], 0, "nothing cancelled");
     const row = await rowOf(id);
     eq(row.status, "confirmed", "still confirmed");
     ok(row.sync_error?.includes("could not be verified"), `the reason is recorded: ${row.sync_error}`);
-    eq(await eventOf(eventId), undefined, "and nothing was recreated");
+    eq((await gstate()).events.filter((e) => e.id === eventId && e.owner === "someone-else").length, 0, "and nothing was recreated on B");
     await call("cancel-booking", { booking_id: id }, TOKEN);
   });
 
@@ -576,7 +602,11 @@ try {
     eq(good.status, 200, `good token (${JSON.stringify(good.body)})`);
     const row = (await admin.from("counselors").select("calendar_connected").eq("id", STUDENT).single()).data;
     eq(row.calendar_connected, true, "flag set after token saved");
-    eq((await admin.from("counselor_tokens").select("refresh_token").eq("counselor_id", STUDENT).single()).data.refresh_token, "good-2", "token stored");
+    const stored = (await admin.from("counselor_tokens").select("refresh_token, calendar_id").eq("counselor_id", STUDENT).single()).data;
+    eq(stored.refresh_token, "good-2", "token stored");
+    eq(stored.calendar_id, "cal-e2e", "with the account Google named for THAT token");
+    eq((await call("save-calendar-token", { refresh_token: "other" }, TOKEN)).status, 200, "reconnect another account");
+    eq((await admin.from("counselor_tokens").select("calendar_id").eq("counselor_id", STUDENT).single()).data.calendar_id, "someone-else", "the account follows the token, not the login");
   });
 } finally {
   await cleanUsers();

@@ -1,6 +1,6 @@
 // supabase/functions/deactivate-counselor/index.ts
 // Called by a Supabase Database Webhook on counselors (see README) or by an operator.
-import { getAccessToken, deleteCalendarEvent } from "../_shared/google-calendar.ts";
+import { getGoogleAccess, deleteBookingEvent, type GoogleAccess } from "../_shared/google-calendar.ts";
 import { HttpError, json, readJson, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
@@ -39,14 +39,14 @@ Deno.serve(safe(async (req) => {
 
   // Best effort now (so people are told right away); anything that fails stays pending for the worker.
   const manualFollowUp: string[] = [];
-  let accessToken: string | null = null;
+  let google: GoogleAccess | null = null;
   for (const booking of cancelled ?? []) {
     let calendarDeleted = false;
     const { data: lease } = await admin.rpc("acquire_sync_lease", { p_booking: booking.id, p_seconds: 60 });
     if (tokenRow && lease) {
       try {
-        accessToken ??= await getAccessToken(tokenRow.refresh_token);
-        await deleteCalendarEvent(accessToken, "primary", booking.google_event_id);
+        google ??= await getGoogleAccess(tokenRow.refresh_token);
+        await deleteBookingEvent(google, booking); // throws unless the deletion is proven
         const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", {
           p_booking: booking.id,
           p_start: booking.start_time,

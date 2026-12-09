@@ -49,13 +49,21 @@ export function startFakeGoogle(port = 54399) {
     if (path === "/__purge") return events.delete(body.id), send(res, 200, {});
     if (path === "/__fail") return Object.assign(fail, body), send(res, 200, {});
 
+    // Two Google accounts, like reality: refresh token "other" belongs to account "someone-else", every
+    // other good token to "cal-e2e". The id_token names the account (aud = the e2e client id), and
+    // "no-openid" is a token granted without the openid scope, so Google names no account.
     if (path === "/token") {
       if (body.refresh_token === "dead") return send(res, 400, { error: "invalid_grant" });
-      return send(res, 200, { access_token: "stub-access", expires_in: 3600 });
+      const sub = body.refresh_token === "other" ? "someone-else" : "cal-e2e";
+      const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+      const id_token = `${b64({ alg: "none" })}.${b64({ iss: "https://accounts.google.com", aud: body.client_id, sub })}.x`;
+      return send(res, 200, { access_token: `stub-access:${sub}`, expires_in: 3600, ...(body.refresh_token === "no-openid" ? {} : { id_token }) });
     }
+    // Which account a request acts as. Each account sees only the events on its own calendar.
+    const account = (req.headers.authorization ?? "").split(":")[1] ?? "cal-e2e";
     if (path === "/calendar/v3/freeBusy") {
       if (fail.freebusy) return send(res, 200, { calendars: { primary: { errors: [{ reason: "notFound" }], busy: [] } } });
-      const own = [...events.values()].filter((e) => !e.deleted).map((e) => ({ start: e.start.dateTime, end: e.end.dateTime }));
+      const own = [...events.values()].filter((e) => !e.deleted && e.owner === account).map((e) => ({ start: e.start.dateTime, end: e.end.dateTime }));
       return send(res, 200, { calendars: { primary: { busy: [...busy, ...own] } } });
     }
 
@@ -74,18 +82,19 @@ export function startFakeGoogle(port = 54399) {
         // Simulates the sync worker having created this very event an instant earlier.
         if (fail.conflictNextCreate && body.id) {
           fail.conflictNextCreate = false;
-          events.set(body.id, { ...body, etag: '"1"', query: {}, hangoutLink: `https://meet.example/${body.id}` });
+          events.set(body.id, { ...body, owner: account, etag: '"1"', query: {}, hangoutLink: `https://meet.example/${body.id}` });
           return send(res, 409, { error: "identifier already exists" });
         }
         // Like Google: a caller-chosen id is kept, and reusing one is a 409.
         if (body.id && events.has(body.id)) return send(res, 409, { error: "identifier already exists" });
-        const ev = { ...body, id: body.id ?? `evt-${++counter}`, etag: '"1"', query: Object.fromEntries(url.searchParams) };
+        const ev = { ...body, owner: account, id: body.id ?? `evt-${++counter}`, etag: '"1"', query: Object.fromEntries(url.searchParams) };
         if (!fail.conference) ev.hangoutLink = `https://meet.example/${ev.id}`;
         events.set(ev.id, ev);
         return send(res, 200, ev);
       }
       const ev = events.get(id);
-      if (!ev) return send(res, 404, { error: "not found" });
+      // Like Google: an event on another account's calendar is simply "not found" from this one.
+      if (!ev || ev.owner !== account) return send(res, 404, { error: "not found" });
       // Google finishes creating the Meet link some time after the event exists.
       if (!ev.hangoutLink && !fail.conference && req.method !== "DELETE") ev.hangoutLink = `https://meet.example/${ev.id}`;
       // Like Google: a deleted event can still be read, with status "cancelled".

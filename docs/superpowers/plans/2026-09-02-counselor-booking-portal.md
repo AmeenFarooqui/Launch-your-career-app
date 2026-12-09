@@ -393,8 +393,9 @@ async function signInWithGoogle() {
     provider: "google",
     options: {
       // calendar.events alone does NOT authorize freebusy.query (used by
-      // get-availability); calendar.freebusy is the narrow scope that does.
-      scopes: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
+      // get-availability); calendar.freebusy is the narrow scope that does. openid makes Google name the
+      // account in each token response; save-calendar-token refuses a token without it.
+      scopes: "openid https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
       queryParams: { access_type: "offline", prompt: "consent" },
       redirectTo: window.location.origin,
     },
@@ -488,8 +489,9 @@ async function signInWithGoogle() {
     provider: "google",
     options: {
       // calendar.events alone does NOT authorize freebusy.query (used by
-      // get-availability); calendar.freebusy is the narrow scope that does.
-      scopes: "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
+      // get-availability); calendar.freebusy is the narrow scope that does. openid makes Google name the
+      // account in each token response; save-calendar-token refuses a token without it.
+      scopes: "openid https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy",
       queryParams: { access_type: "offline", prompt: "consent" },
       redirectTo: window.location.origin,
     },

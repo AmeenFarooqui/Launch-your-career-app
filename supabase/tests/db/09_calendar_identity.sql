@@ -35,31 +35,30 @@ begin
   -- the calendar identity is captured at reservation time
   assert b1.calendar_id = 'google-account-1', 'booking remembers the counselor''s Google account';
   assert (select calendar_id from public.bookings where id = b2.id) is null, 'unknown identity stays unknown';
-  assert public.calendar_is_bound(b1.id) = true, 'bound while the counselor still uses that account';
+  assert (select calendar_id from public.bookings where id = b3.id) is null, 'no token row: unknown';
 
-  -- the counselor reconnects a DIFFERENT Google account
+  -- the counselor reconnects a DIFFERENT Google account: existing bookings keep theirs
   update public.counselor_tokens set calendar_id = 'google-account-2' where counselor_id = c1;
   assert (select calendar_id from public.bookings where id = b1.id) = 'google-account-1', 'the booking keeps the ORIGINAL identity';
-  assert public.calendar_is_bound(b1.id) = false, 'no longer bound: a missing event proves nothing';
-  update public.counselor_tokens set calendar_id = 'google-account-1' where counselor_id = c1;
-  assert public.calendar_is_bound(b1.id) = true, 'bound again when the original account is back';
-
-  -- unknown identities are never "bound" (null = null is not a match)
-  assert public.calendar_is_bound(b2.id) = false, 'both unknown: not bound';
-  assert public.calendar_is_bound(b3.id) = false, 'no token row: not bound';
-  assert public.calendar_is_bound('00000000-0000-0000-0000-00000000ffff') = false, 'unknown booking: not bound';
+  assert to_regprocedure('public.calendar_is_bound(uuid)') is null, 'the token-row comparison is gone';
 
   -- invite_created_at: only set once the invite is actually confirmed
   assert b1.invite_created_at is null, 'a fresh reservation has no confirmed invite yet';
   assert public.confirm_invite_created(b1.id, null) = false, 'no lease id: refused';
   assert public.confirm_invite_created(b1.id, gen_random_uuid()) = false, 'wrong lease id: refused';
   lease := public.acquire_sync_lease(b1.id, 60);
-  assert public.confirm_invite_created(b1.id, lease) = true, 'the lease holder can confirm';
+  assert public.confirm_invite_created(b1.id, lease, 'google-account-3') = true, 'the lease holder can confirm';
   first_stamp := (select invite_created_at from public.bookings where id = b1.id);
   assert first_stamp is not null, 'stamped';
-  assert public.confirm_invite_created(b1.id, lease) = true, 'confirming again is harmless';
+  assert (select calendar_id from public.bookings where id = b1.id) = 'google-account-3', 'the account that CREATED the invite is recorded';
+  assert public.confirm_invite_created(b1.id, lease, 'google-account-4') = true, 'confirming again is harmless';
   assert (select invite_created_at from public.bookings where id = b1.id) = first_stamp, 'the original time is kept';
+  assert (select calendar_id from public.bookings where id = b1.id) = 'google-account-3', 'and the original account';
   perform public.release_sync_lease(b1.id, lease);
+  lease := public.acquire_sync_lease(b3.id, 60);
+  assert public.confirm_invite_created(b3.id, lease) = true, 'the account argument is optional';
+  assert (select calendar_id from public.bookings where id = b3.id) is null, 'an unknown account changes nothing';
+  perform public.release_sync_lease(b3.id, lease);
 
   -- a successful confirmed acknowledgement also proves the invite exists
   lease := public.acquire_sync_lease(b2.id, 60);
@@ -67,10 +66,9 @@ begin
   assert (select invite_created_at from public.bookings where id = b2.id) is not null, 'a synced confirmed booking has a created invite';
 
   -- permissions
-  assert not has_function_privilege('authenticated', 'public.calendar_is_bound(uuid)', 'execute'), 'bound: authenticated blocked';
-  assert not has_function_privilege('anon', 'public.confirm_invite_created(uuid,uuid)', 'execute'), 'confirm: anon blocked';
-  assert has_function_privilege('service_role', 'public.calendar_is_bound(uuid)', 'execute'), 'bound: service_role allowed';
-  assert has_function_privilege('service_role', 'public.confirm_invite_created(uuid,uuid)', 'execute'), 'confirm: service_role allowed';
+  assert not has_function_privilege('anon', 'public.confirm_invite_created(uuid,uuid,text)', 'execute'), 'confirm: anon blocked';
+  assert not has_function_privilege('authenticated', 'public.confirm_invite_created(uuid,uuid,text)', 'execute'), 'confirm: authenticated blocked';
+  assert has_function_privilege('service_role', 'public.confirm_invite_created(uuid,uuid,text)', 'execute'), 'confirm: service_role allowed';
 end $$;
 
 rollback;

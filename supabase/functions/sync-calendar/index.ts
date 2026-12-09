@@ -5,13 +5,15 @@
 // Failures stay pending and are retried with a growing delay.
 import {
   createCalendarEvent,
-  deleteCalendarEvent,
-  getAccessToken,
+  deleteBookingEvent,
   getCalendarEvent,
+  getGoogleAccess,
   GoogleApiError,
   GoogleTokenError,
   patchCalendarEvent,
+  type GoogleAccess,
 } from "../_shared/google-calendar.ts";
+import { isBoundTo } from "../_shared/identity.ts";
 import {
   buildSessionEvent,
   calendarCancellationPush,
@@ -25,6 +27,8 @@ import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
 const BATCH = 10;
 const VERIFY_BATCH = 10; // upcoming bookings spot-checked against Google per run (each at most hourly)
+const SPOT_CHECK_UNVERIFIABLE =
+  "Spot-check: the event is missing from the connected Google account, and that is not the account this booking was made on, so it could not be verified. Needs a person to look (was a different Google account connected?).";
 
 Deno.serve(safe(async (req) => {
   requireServiceRole(req);
@@ -36,10 +40,12 @@ Deno.serve(safe(async (req) => {
     throw new Error("Could not claim pending syncs");
   }
 
-  const tokens = new Map<string, { refresh: string; access?: string }>();
+  // The access token and the account it acts as are cached TOGETHER, so a 404 is always judged
+  // against the account of the credential that produced it, never a token row re-read later.
+  const tokens = new Map<string, { refresh: string; access?: GoogleAccess }>();
   const counts = { synced: 0, skipped: 0, requeued: 0, failed: 0, "calendar-cancelled": 0 };
 
-  const accessFor = async (counselorId: string) => {
+  const accessFor = async (counselorId: string): Promise<GoogleAccess> => {
     let t = tokens.get(counselorId);
     if (!t) {
       const { data: row } = await admin.from("counselor_tokens").select("refresh_token").eq("counselor_id", counselorId).single();
@@ -48,7 +54,7 @@ Deno.serve(safe(async (req) => {
       tokens.set(counselorId, t);
     }
     try {
-      t.access ??= await getAccessToken(t.refresh);
+      t.access ??= await getGoogleAccess(t.refresh);
     } catch (err) {
       if (err instanceof GoogleTokenError) {
         await admin.rpc("mark_calendar_disconnected", { p_counselor_id: counselorId, p_failed_token: t.refresh });
@@ -86,18 +92,21 @@ Deno.serve(safe(async (req) => {
   };
 
   for (const claimed of due ?? []) {
+    let used: GoogleAccess | null = null; // the credential this booking's Google requests were made with
     const outcome = await syncOne(claimed, {
       cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
-      calendarBound: async (booking) => (await admin.rpc("calendar_is_bound", { p_booking: booking.id })).data === true,
+      calendarBound: async (booking) => isBoundTo(booking as { calendar_id?: string | null }, used?.accountId),
       // Lease first, THEN re-read the row: it may have changed since it was claimed.
       acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
       fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
-      reconcile: async (booking: SyncableBooking & { counselor_id?: string }, lease: string) => {
-        const access = await accessFor(booking.counselor_id as string);
+      reconcile: async (booking: SyncableBooking & { counselor_id?: string; calendar_id?: string | null }, lease: string) => {
+        const google = used = await accessFor(booking.counselor_id as string);
+        const access = google.accessToken;
         return await reconcileBooking(booking, {
           getEvent: (id) => getCalendarEvent(access, "primary", id),
           patchEvent: (id, patch, etag) => patchCalendarEvent(access, "primary", id, patch, undefined, etag),
-          deleteEvent: (id) => deleteCalendarEvent(access, "primary", id),
+          // Throws (stays pending, reason recorded) unless the deletion is proven on the booking's account.
+          deleteEvent: () => deleteBookingEvent(google, booking),
           // Conditional on OUR lease and on the link we read: a delayed worker must not wipe a link a
           // newer owner has stored, and a clear that matched nothing must stop the run.
           discardMeetLink: async (b) => {
@@ -131,7 +140,7 @@ Deno.serve(safe(async (req) => {
               requestId: b.id,
             });
             const confirmCreated = async () => {
-              const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: b.id, p_lease: lease });
+              const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: b.id, p_lease: lease, p_calendar_id: google.accountId });
               if (confirmError) console.error("confirm_invite_created failed:", confirmError);
             };
             try {
@@ -179,16 +188,18 @@ Deno.serve(safe(async (req) => {
 
   // Spot-check upcoming bookings that are in sync: has the counselor deleted the event by hand?
   const verified = { ok: 0, cancelled: 0, skipped: 0, failed: 0, unverifiable: 0 };
+  const unverifiableIds: string[] = [];
   const { data: toVerify, error: verifyClaimError } = await admin.rpc("claim_bookings_to_verify", { p_limit: VERIFY_BATCH });
   if (verifyClaimError) console.error("claim_bookings_to_verify failed:", verifyClaimError);
   for (const claimed of toVerify ?? []) {
+    let used: GoogleAccess | null = null;
     const outcome = await verifyOne(claimed, {
       acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
       fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
       getEvent: async (booking) => {
         try {
-          const access = await accessFor((booking as SyncableBooking & { counselor_id: string }).counselor_id);
-          return await getCalendarEvent(access, "primary", booking.google_event_id);
+          used = await accessFor((booking as SyncableBooking & { counselor_id: string }).counselor_id);
+          return await getCalendarEvent(used.accessToken, "primary", booking.google_event_id);
         } catch (err) {
           // An outage, a bad token or a timeout is NOT a deletion: log it and let verifyOne leave the booking alone.
           console.error(`Could not check the calendar event of booking ${booking.id}:`, err);
@@ -196,13 +207,19 @@ Deno.serve(safe(async (req) => {
         }
       },
       cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
-      calendarBound: async (booking) => (await admin.rpc("calendar_is_bound", { p_booking: booking.id })).data === true,
+      calendarBound: async (booking) => isBoundTo(booking as { calendar_id?: string | null }, used?.accountId),
       releaseLease: async (lease) => {
         await admin.rpc("release_sync_lease", { p_booking: claimed.id, p_lease: lease });
       },
     });
     verified[outcome]++;
+    if (outcome === "unverifiable") {
+      // Name the booking, in the response and on the row, so an operator knows which one to look at.
+      unverifiableIds.push(claimed.id);
+      console.warn(`Booking ${claimed.id}: its event is missing from the connected Google account, which is not the account it was made on`);
+      await admin.from("bookings").update({ sync_error: SPOT_CHECK_UNVERIFIABLE }).eq("id", claimed.id).eq("status", "confirmed");
+    }
   }
 
-  return json({ claimed: (due ?? []).length, ...counts, verified });
+  return json({ claimed: (due ?? []).length, ...counts, verified, unverifiableIds });
 }));

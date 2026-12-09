@@ -1,3 +1,5 @@
+import { accountIdFromIdToken, isBoundTo } from "./identity.ts";
+
 // The env overrides exist only so the local end-to-end tests can point at a fake Google server.
 // Never set them in a deployed project.
 const GOOGLE_TOKEN_URL = Deno.env.get("GOOGLE_TOKEN_URL") ?? "https://oauth2.googleapis.com/token";
@@ -25,15 +27,31 @@ export class GoogleTokenError extends Error {
   }
 }
 
+// An access token together with the Google account it acts as (null when Google did not say).
+export interface GoogleAccess {
+  accessToken: string;
+  accountId: string | null;
+}
+
 export async function getAccessToken(
   refreshToken: string,
   fetchImpl: typeof fetch = gfetch
 ): Promise<string> {
+  return (await getGoogleAccess(refreshToken, fetchImpl)).accessToken;
+}
+
+// Use this wherever a Google answer feeds a decision about WHICH calendar a booking lives on: the
+// account comes from the same token response as the access token, so it cannot drift from it.
+export async function getGoogleAccess(
+  refreshToken: string,
+  fetchImpl: typeof fetch = gfetch
+): Promise<GoogleAccess> {
+  const clientId = Deno.env.get("GOOGLE_CLIENT_ID") ?? "";
   const response = await fetchImpl(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: Deno.env.get("GOOGLE_CLIENT_ID") ?? "",
+      client_id: clientId,
       client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET") ?? "",
       refresh_token: refreshToken,
       grant_type: "refresh_token",
@@ -46,7 +64,7 @@ export async function getAccessToken(
     }
     throw new Error(`Google token refresh failed: ${data.error}`);
   }
-  return data.access_token;
+  return { accessToken: data.access_token, accountId: accountIdFromIdToken(data.id_token, clientId) };
 }
 
 export async function freeBusyQuery(
@@ -143,12 +161,14 @@ export async function patchCalendarEvent(
   }
   return data;
 }
+// Returns false when Google answered 404: no such event on THIS calendar, which is also Google's answer
+// for an event on another account's calendar. 410 means it was here and is already deleted: true.
 export async function deleteCalendarEvent(
   accessToken: string,
   calendarId: string,
   eventId: string,
   fetchImpl: typeof fetch = gfetch
-): Promise<void> {
+): Promise<boolean> {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}?sendUpdates=all`,
     { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } }
@@ -157,4 +177,19 @@ export async function deleteCalendarEvent(
     const data = await response.json().catch(() => ({}));
     throw new Error(`Calendar event deletion failed: ${JSON.stringify(data)}`);
   }
+  return response.status !== 404;
+}
+
+export const UNVERIFIED_DELETION =
+  "The event was not found on the connected Google account, and that is not the account this booking was made on, so its deletion could not be verified. Needs a person to look (was a different Google account connected?).";
+
+// Deletes a booking's invite and throws unless the deletion is proven: Google deleted it, or reported it
+// already deleted, or it is missing from the very account the booking was made on.
+export async function deleteBookingEvent(
+  google: GoogleAccess,
+  booking: { google_event_id: string; calendar_id?: string | null },
+  fetchImpl: typeof fetch = gfetch
+): Promise<void> {
+  const found = await deleteCalendarEvent(google.accessToken, "primary", booking.google_event_id, fetchImpl);
+  if (!found && !isBoundTo(booking, google.accountId)) throw new Error(UNVERIFIED_DELETION);
 }

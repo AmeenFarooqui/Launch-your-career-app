@@ -1,5 +1,5 @@
 // supabase/functions/create-booking/index.ts
-import { getAccessToken, createCalendarEvent, getCalendarEvent, GoogleApiError } from "../_shared/google-calendar.ts";
+import { getGoogleAccess, createCalendarEvent, getCalendarEvent, GoogleApiError } from "../_shared/google-calendar.ts";
 import { buildSessionEvent } from "../_shared/calendar-sync.ts";
 import { isDurationOfferedByCounselor, isFarEnoughInAdvance } from "../_shared/booking-rules.ts";
 import { HttpError, json, readJson, requireInt, requireIso, requireString, safe } from "../_shared/http.ts";
@@ -63,7 +63,8 @@ Deno.serve(safe(async (req) => {
     .single();
   if (tokenRowError || !tokenRow) throw new HttpError(404, "Counselor is not bookable");
 
-  const accessToken = await getAccessToken(tokenRow.refresh_token);
+  const google = await getGoogleAccess(tokenRow.refresh_token);
+  const accessToken = google.accessToken;
   await requireOpenSlot(accessToken, counselor, start_time, duration_minutes);
 
   const endTime = new Date(new Date(start_time).getTime() + duration_minutes * 60 * 1000).toISOString();
@@ -122,8 +123,8 @@ Deno.serve(safe(async (req) => {
       }
       meetLink = event?.hangoutLink ?? event?.conferenceData?.entryPoints?.[0]?.uri ?? null;
       // Record that the invite exists even if the Meet link is not ready yet, so a later missing event
-      // is never mistaken for "never created" and recreated.
-      const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: reserved.id, p_lease: lease });
+      // is never mistaken for "never created" and recreated. Also records the account that created it.
+      const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: reserved.id, p_lease: lease, p_calendar_id: google.accountId });
       if (confirmError) console.error("confirm_invite_created failed (the worker will reconcile):", confirmError);
     } catch (error) {
       // Cancel the reservation and queue the cancellation: if Google actually created the event

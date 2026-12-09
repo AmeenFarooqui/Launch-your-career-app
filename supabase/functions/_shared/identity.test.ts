@@ -1,16 +1,26 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { googleAccountId } from "./identity.ts";
+import { accountIdFromIdToken, isBoundTo } from "./identity.ts";
 
-Deno.test("googleAccountId - uses the stable Google subject id of the signed-in Google account", () => {
-  assertEquals(
-    googleAccountId({ identities: [{ provider: "email", id: "e1" }, { provider: "google", id: "u1", identity_data: { sub: "1098765", email: "c@example.com" } }] }),
-    "1098765",
-  );
+const b64url = (o: unknown) => btoa(JSON.stringify(o)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+const jwt = (payload: unknown) => `${b64url({ alg: "RS256" })}.${b64url(payload)}.sig`;
+
+Deno.test("accountIdFromIdToken - the Google subject of a token issued to our client", () => {
+  assertEquals(accountIdFromIdToken(jwt({ iss: "https://accounts.google.com", aud: "client-1", sub: "1098765" }), "client-1"), "1098765");
+  assertEquals(accountIdFromIdToken(jwt({ iss: "accounts.google.com", aud: "client-1", sub: "42" }), "client-1"), "42");
 });
 
-Deno.test("googleAccountId - falls back to the identity id, and is null when there is no Google identity", () => {
-  assertEquals(googleAccountId({ identities: [{ provider: "google", id: "g-77" }] }), "g-77");
-  assertEquals(googleAccountId({ identities: [{ provider: "email", id: "e1" }] }), null);
-  assertEquals(googleAccountId({ identities: [] }), null);
-  assertEquals(googleAccountId({}), null);
+Deno.test("accountIdFromIdToken - unknown for a missing, malformed, foreign or other-client token", () => {
+  assertEquals(accountIdFromIdToken(undefined, "client-1"), null);
+  assertEquals(accountIdFromIdToken("not-a-jwt", "client-1"), null);
+  assertEquals(accountIdFromIdToken(jwt({ iss: "https://evil.example", aud: "client-1", sub: "1" }), "client-1"), null);
+  assertEquals(accountIdFromIdToken(jwt({ iss: "https://accounts.google.com", aud: "client-2", sub: "1" }), "client-1"), null);
+  assertEquals(accountIdFromIdToken(jwt({ iss: "https://accounts.google.com", aud: "client-1" }), "client-1"), null);
+  assertEquals(accountIdFromIdToken(jwt({ iss: "https://accounts.google.com", aud: "", sub: "1" }), ""), null);
+});
+
+Deno.test("isBoundTo - only a known, equal account", () => {
+  assertEquals(isBoundTo({ calendar_id: "a" }, "a"), true);
+  assertEquals(isBoundTo({ calendar_id: "a" }, "b"), false);
+  assertEquals(isBoundTo({ calendar_id: null }, null), false);
+  assertEquals(isBoundTo({}, undefined), false);
 });
