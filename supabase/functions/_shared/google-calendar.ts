@@ -107,7 +107,7 @@ export async function getCalendarEvent(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
-  if (response.status === 404) return null; // no such event
+  if (response.status === 404 || response.status === 410) return null; // no such event (or deleted for good)
   const data = await response.json();
   if (!response.ok) {
     throw new Error(`Calendar event read failed: ${JSON.stringify(data)}`);

@@ -1,5 +1,13 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { buildSessionEvent, reconcileBooking, syncOne, type SyncApi } from "./calendar-sync.ts";
+import {
+  buildSessionEvent,
+  calendarCancellationPush,
+  EventDeletedError,
+  reconcileBooking,
+  syncOne,
+  verifyOne,
+  type SyncApi,
+} from "./calendar-sync.ts";
 
 const booking = {
   id: "b1",
@@ -228,4 +236,93 @@ Deno.test("syncOne - hands the lease it holds to the reconcile step", async () =
   } as never);
   await syncOne({ id: "b1" }, deps);
   assertEquals(seen, "lease-1");
+});
+// ---- a counselor deleting the event by hand ----
+Deno.test("reconcileBooking - an event the counselor deleted (status cancelled) is NEVER patched back to life", async () => {
+  const { api, calls } = fakeApi({
+    status: "cancelled",
+    start: { dateTime: "2026-12-19T15:00:00Z" }, // old time: a patch would normally be sent
+    end: { dateTime: "2026-12-19T15:30:00Z" },
+  });
+  await assertRejects(() => reconcileBooking(booking, api), EventDeletedError);
+  assertEquals(calls, ["get"]); // no patch, no create
+});
+
+Deno.test("syncOne - an event deleted by the counselor cancels the booking, with our lease, instead of retrying", async () => {
+  const cancelled: string[] = [];
+  const { deps, log } = syncDeps({
+    reconcile: () => Promise.reject(new EventDeletedError()),
+    cancelDeleted: (_b: unknown, lease: string) => (cancelled.push(lease), Promise.resolve(true)),
+  } as never);
+  assertEquals(await syncOne({ id: "b1" }, deps), "calendar-cancelled");
+  assertEquals(cancelled, ["lease-1"]);
+  assertEquals(log.includes("ack"), false);
+});
+
+Deno.test("syncOne - without a way to cancel, a deleted event is just a failure (never silently synced)", async () => {
+  const { deps } = syncDeps({ reconcile: () => Promise.reject(new EventDeletedError()) });
+  assertEquals(await syncOne({ id: "b1" }, deps), "failed");
+});
+
+function verifyDeps(over: Record<string, unknown> = {}) {
+  const log: string[] = [];
+  const deps = {
+    acquireLease: () => (log.push("acquire"), Promise.resolve("lease-1" as string | null)),
+    fetchCurrent: () => (log.push("fetch"), Promise.resolve({ ...booking, sync_status: "synced" } as Current | null)),
+    getEvent: () => (log.push("getEvent"), Promise.resolve({ status: "confirmed" } as Record<string, unknown> | null)),
+    cancelDeleted: () => (log.push("cancel"), Promise.resolve(true)),
+    releaseLease: (l: string) => (log.push(`release:${l}`), Promise.resolve()),
+    ...over,
+  };
+  return { deps: deps as Parameters<typeof verifyOne>[1], log };
+}
+
+Deno.test("verifyOne - an event that is still there leaves the booking alone", async () => {
+  const { deps, log } = verifyDeps();
+  assertEquals(await verifyOne({ id: "b1" }, deps), "ok");
+  assertEquals(log, ["acquire", "fetch", "getEvent", "release:lease-1"]);
+});
+
+Deno.test("verifyOne - an event Google no longer has cancels the booking", async () => {
+  const { deps, log } = verifyDeps({ getEvent: () => Promise.resolve(null) });
+  assertEquals(await verifyOne({ id: "b1" }, deps), "cancelled");
+  assertEquals(log.includes("cancel"), true);
+});
+
+Deno.test("verifyOne - an event with status cancelled cancels the booking", async () => {
+  const { deps } = verifyDeps({ getEvent: () => Promise.resolve({ status: "cancelled" }) });
+  assertEquals(await verifyOne({ id: "b1" }, deps), "cancelled");
+});
+
+Deno.test("verifyOne - a Google error NEVER cancels a booking (an outage is not a deletion)", async () => {
+  const { deps, log } = verifyDeps({ getEvent: () => Promise.reject(new Error("Google 500")) });
+  assertEquals(await verifyOne({ id: "b1" }, deps), "failed");
+  assertEquals(log.includes("cancel"), false);
+  assertEquals(log.includes("release:lease-1"), true); // and the lease is given back
+});
+
+Deno.test("verifyOne - skips a booking someone else is working on, or that is no longer confirmed and in sync", async () => {
+  assertEquals(await verifyOne({ id: "b1" }, verifyDeps({ acquireLease: () => Promise.resolve(null) }).deps), "skipped");
+  for (const current of [
+    { ...booking, sync_status: "pending" },
+    { ...booking, status: "cancelled", sync_status: "synced" },
+    null,
+  ]) {
+    const { deps, log } = verifyDeps({ fetchCurrent: () => Promise.resolve(current) });
+    assertEquals(await verifyOne({ id: "b1" }, deps), "skipped");
+    assertEquals(log.includes("getEvent"), false); // never touched Google
+    assertEquals(log.includes("release:lease-1"), true);
+  }
+});
+
+Deno.test("verifyOne - if the booking changed before it could be cancelled, nothing is cancelled and the lease is released", async () => {
+  const { deps, log } = verifyDeps({ getEvent: () => Promise.resolve(null), cancelDeleted: () => Promise.resolve(false) });
+  assertEquals(await verifyOne({ id: "b1" }, deps), "skipped");
+  assertEquals(log.at(-1), "release:lease-1");
+});
+
+Deno.test("calendarCancellationPush - tells the student plainly and does not leak details", () => {
+  const msg = calendarCancellationPush();
+  assertEquals(msg.title, "Session cancelled");
+  assertEquals(/cancelled/i.test(msg.body) && /counselor/i.test(msg.body), true);
 });

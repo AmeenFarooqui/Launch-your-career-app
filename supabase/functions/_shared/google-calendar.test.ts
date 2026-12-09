@@ -81,6 +81,7 @@ Deno.test("createCalendarEvent - throws when Google rejects the request", async 
 
 Deno.test("getCalendarEvent - returns null for a missing event but throws on other failures", async () => {
   assertEquals(await getCalendarEvent("tok", "primary", "evt", fakeFetch(404, { error: "not found" })), null);
+  assertEquals(await getCalendarEvent("tok", "primary", "evt", fakeFetch(410, { error: "gone" })), null); // deleted for good
   assertEquals((await getCalendarEvent("tok", "primary", "evt", fakeFetch(200, { id: "evt" }))).id, "evt");
   await assertRejects(() => getCalendarEvent("tok", "primary", "evt", fakeFetch(500, { error: "boom" })));
 });

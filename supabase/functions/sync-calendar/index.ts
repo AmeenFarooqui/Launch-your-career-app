@@ -12,11 +12,19 @@ import {
   GoogleTokenError,
   patchCalendarEvent,
 } from "../_shared/google-calendar.ts";
-import { buildSessionEvent, reconcileBooking, syncOne, type SyncableBooking } from "../_shared/calendar-sync.ts";
+import {
+  buildSessionEvent,
+  calendarCancellationPush,
+  reconcileBooking,
+  syncOne,
+  verifyOne,
+  type SyncableBooking,
+} from "../_shared/calendar-sync.ts";
 import { json, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
 const BATCH = 10;
+const VERIFY_BATCH = 10; // upcoming bookings spot-checked against Google per run (each at most hourly)
 
 Deno.serve(safe(async (req) => {
   requireServiceRole(req);
@@ -29,7 +37,7 @@ Deno.serve(safe(async (req) => {
   }
 
   const tokens = new Map<string, { refresh: string; access?: string }>();
-  const counts = { synced: 0, skipped: 0, requeued: 0, failed: 0 };
+  const counts = { synced: 0, skipped: 0, requeued: 0, failed: 0, "calendar-cancelled": 0 };
 
   const accessFor = async (counselorId: string) => {
     let t = tokens.get(counselorId);
@@ -50,8 +58,36 @@ Deno.serve(safe(async (req) => {
     return t.access;
   };
 
+  // The counselor deleted the event: cancel the booking (with our lease) and tell the student.
+  const cancelBecauseEventGone = async (booking: SyncableBooking & { student_id?: string | null }, lease: string) => {
+    const { data, error: cancelError } = await admin.rpc("mark_booking_cancelled_by_calendar", { p_booking: booking.id, p_lease: lease });
+    if (cancelError) {
+      console.error(`Could not cancel booking ${booking.id} after its event was deleted:`, cancelError);
+      return false;
+    }
+    if (data !== true) return false;
+    console.warn(`Booking ${booking.id} cancelled: the counselor deleted its calendar event`);
+    if (booking.student_id) {
+      try {
+        const { data: profile } = await admin.from("profiles").select("push_token").eq("id", booking.student_id).single();
+        if (profile?.push_token) {
+          await fetch("https://exp.host/--/api/v2/push/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ to: profile.push_token, ...calendarCancellationPush() }),
+            signal: AbortSignal.timeout(10_000),
+          });
+        }
+      } catch (err) {
+        console.error("Could not send the cancellation notification (the booking is cancelled regardless):", err);
+      }
+    }
+    return true;
+  };
+
   for (const claimed of due ?? []) {
     const outcome = await syncOne(claimed, {
+      cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
       // Lease first, THEN re-read the row: it may have changed since it was claimed.
       acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
       fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
@@ -131,5 +167,31 @@ Deno.serve(safe(async (req) => {
     counts[outcome]++;
   }
 
-  return json({ claimed: (due ?? []).length, ...counts });
+  // Spot-check upcoming bookings that are in sync: has the counselor deleted the event by hand?
+  const verified = { ok: 0, cancelled: 0, skipped: 0, failed: 0 };
+  const { data: toVerify, error: verifyClaimError } = await admin.rpc("claim_bookings_to_verify", { p_limit: VERIFY_BATCH });
+  if (verifyClaimError) console.error("claim_bookings_to_verify failed:", verifyClaimError);
+  for (const claimed of toVerify ?? []) {
+    const outcome = await verifyOne(claimed, {
+      acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
+      fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
+      getEvent: async (booking) => {
+        try {
+          const access = await accessFor((booking as SyncableBooking & { counselor_id: string }).counselor_id);
+          return await getCalendarEvent(access, "primary", booking.google_event_id);
+        } catch (err) {
+          // An outage, a bad token or a timeout is NOT a deletion: log it and let verifyOne leave the booking alone.
+          console.error(`Could not check the calendar event of booking ${booking.id}:`, err);
+          throw err;
+        }
+      },
+      cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
+      releaseLease: async (lease) => {
+        await admin.rpc("release_sync_lease", { p_booking: claimed.id, p_lease: lease });
+      },
+    });
+    verified[outcome]++;
+  }
+
+  return json({ claimed: (due ?? []).length, ...counts, verified });
 }));

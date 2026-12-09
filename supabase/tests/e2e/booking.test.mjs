@@ -406,6 +406,78 @@ try {
     await gpost("/__fail", { freebusy: false });
   });
 
+  // ---- the counselor deletes a session from their own calendar by hand ----
+  const bookSynced = async (dayIndex) => {
+    const day = pickOnDistinctDays(slots30, dayIndex + 1)[dayIndex];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `create (${JSON.stringify(r.body)})`);
+    const row = await rowOf(r.body.booking.id);
+    eq(row.sync_status, "synced", "booking starts in sync");
+    return { day, row };
+  };
+  const uncheck = (id) => admin.from("bookings").update({ calendar_checked_at: null }).eq("id", id);
+
+  await test("an event the counselor deleted by hand cancels the booking, and the slot can be booked again", async () => {
+    const { day, row } = await bookSynced(11);
+    await gpost("/__manualDelete", { id: row.google_event_id });
+    await uncheck(row.id);
+    const w = await syncWorker();
+    eq(w.status, 200, `worker (${JSON.stringify(w.body)})`);
+    eq(w.body.verified.cancelled, 1, "the spot-check found it");
+    const after = await rowOf(row.id);
+    eq(after.status, "cancelled", "booking cancelled");
+    eq(after.cancel_reason, "calendar_event_deleted", "reason recorded");
+    eq(after.sync_status, "synced", "nothing left queued (a retry could recreate the deleted event)");
+    const again = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(again.status, 200, `rebook (${JSON.stringify(again.body)})`);
+    await call("cancel-booking", { booking_id: again.body.booking.id }, TOKEN);
+  });
+
+  await test("an event Google has purged completely also cancels the booking", async () => {
+    const { row } = await bookSynced(11);
+    await gpost("/__purge", { id: row.google_event_id });
+    await uncheck(row.id);
+    eq((await syncWorker()).body.verified.cancelled, 1, "found missing");
+    eq((await rowOf(row.id)).status, "cancelled", "booking cancelled");
+  });
+
+  await test("a Google outage while checking NEVER cancels a booking", async () => {
+    const { row } = await bookSynced(11);
+    await gpost("/__fail", { get: true });
+    await uncheck(row.id);
+    const w = await syncWorker();
+    await gpost("/__fail", { get: false });
+    eq(w.body.verified.cancelled, 0, "nothing cancelled");
+    ok(w.body.verified.failed >= 1, "the failed check was counted");
+    const after = await rowOf(row.id);
+    eq(after.status, "confirmed", "still confirmed");
+    eq(after.cancel_reason, null, "no reason recorded");
+    // and once Google is back, a healthy booking passes the check
+    await uncheck(row.id);
+    eq((await syncWorker()).body.verified.cancelled, 0, "still not cancelled when Google is healthy");
+    await call("cancel-booking", { booking_id: row.id }, TOKEN);
+  });
+
+  await test("a booking whose sync was still pending when the event was deleted is cancelled, not resurrected", async () => {
+    await gpost("/__fail", { conference: true }); // no link yet, so the booking is still pending
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    await gpost("/__fail", { conference: false });
+    eq(r.status, 200, `create (${JSON.stringify(r.body)})`);
+    const id = r.body.booking.id;
+    const eventId = (await rowOf(id)).google_event_id;
+    eq((await rowOf(id)).sync_status, "pending", "pending");
+    await gpost("/__manualDelete", { id: eventId });
+    await dueNow(id);
+    const w = await syncWorker();
+    eq(w.body["calendar-cancelled"], 1, `worker (${JSON.stringify(w.body)})`);
+    const row = await rowOf(id);
+    eq(row.status, "cancelled", "booking cancelled");
+    eq(row.cancel_reason, "calendar_event_deleted", "reason recorded");
+    const ev = await eventOf(eventId);
+    eq(ev.deleted, true, "the deleted event stayed deleted");
+    eq(ev.patched, undefined, "and was never patched back to life");
+  });
   await test("deactivate-counselor cancels upcoming bookings and blocks new ones", async () => {
     const activeBefore = (await bookings()).filter((b) => b.status === "confirmed" && new Date(b.start_time) > new Date()).length;
     const r = await call("deactivate-counselor", { counselor_id: COUNSELOR }, env.SERVICE_ROLE_KEY);

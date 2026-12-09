@@ -3,7 +3,9 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, corruptPatchMs: number, conflictNextCreate: bool}
+//   POST /__manualDelete     -> body {id}: the counselor deletes the event by hand
+//   POST /__purge            -> body {id}: Google forgets the event entirely (404)
+//   POST /__fail             -> body {get: true} makes event reads fail, plus: {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, delayNextCreateMs: number, corruptPatchMs: number, conflictNextCreate: bool}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -37,6 +39,14 @@ export function startFakeGoogle(port = 54399) {
     if (path === "/__state") return send(res, 200, { events: [...events.values()], busy, fail });
     if (path === "/__reset") return reset(), send(res, 200, {});
     if (path === "/__busy") return (busy = body.busy), send(res, 200, {});
+    // The counselor deletes the event from their calendar by hand (still readable, status "cancelled").
+    if (path === "/__manualDelete") {
+      const ev = events.get(body.id);
+      if (ev) ev.deleted = true;
+      return send(res, 200, {});
+    }
+    // Google has purged the event completely (reads give 404).
+    if (path === "/__purge") return events.delete(body.id), send(res, 200, {});
     if (path === "/__fail") return Object.assign(fail, body), send(res, 200, {});
 
     if (path === "/token") {
@@ -52,6 +62,7 @@ export function startFakeGoogle(port = 54399) {
     const m = path.match(/^\/calendar\/v3\/calendars\/primary\/events(?:\/([^/]+))?$/);
     if (m) {
       const id = m[1];
+      if (req.method === "GET" && fail.get) return send(res, 500, { error: "boom" }); // reading events is down
       if (req.method === "POST") {
         if (fail.create) return send(res, 500, { error: "boom" });
         // Simulates a slow create: the event is only made after this many milliseconds.

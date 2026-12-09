@@ -43,6 +43,27 @@ export function buildSessionEvent(p: {
   };
 }
 
+// The counselor deleted this event from their own calendar. Never undo that: the booking must be
+// cancelled, not retried (a retry could patch the deleted event back to life).
+export class EventDeletedError extends Error {
+  constructor() {
+    super("The counselor deleted this event from their calendar");
+    this.name = "EventDeletedError";
+  }
+}
+
+// Google keeps a deleted event readable with status "cancelled"; an event it has purged is missing.
+export function isEventGone(event: Record<string, any> | null): boolean {
+  return event === null || event.status === "cancelled";
+}
+
+export function calendarCancellationPush(): { title: string; body: string } {
+  return {
+    title: "Session cancelled",
+    body: "Your upcoming counseling session was cancelled because your counselor removed it from their calendar. Open the app to book another time.",
+  };
+}
+
 // Brings Google Calendar in line with the booking's CURRENT row. Throws if anything is not done yet,
 // so the caller leaves the booking pending and it is retried. Returns the Meet link to store, if new.
 export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): Promise<{ meet_link?: string }> {
@@ -52,6 +73,7 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
   }
 
   let event = await api.getEvent(booking.google_event_id);
+  if (event && event.status === "cancelled") throw new EventDeletedError(); // never patch it back to life
   let recreated = false;
   if (!event) {
     // The booking was reserved but the request that should have created the event died.
@@ -83,7 +105,7 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
   return link === booking.meet_link ? {} : { meet_link: link };
 }
 
-export type SyncOutcome = "synced" | "skipped" | "requeued" | "failed";
+export type SyncOutcome = "synced" | "skipped" | "requeued" | "failed" | "calendar-cancelled";
 
 // The worker's routine for ONE claimed booking. It takes the write lease first, then re-reads the
 // booking: between claiming and leasing, an immediate request may have cancelled it, deleted the
@@ -97,12 +119,15 @@ export async function syncOne(
     acknowledge(booking: SyncableBooking, meetLink: string | null, lease: string): Promise<boolean>;
     releaseLease(lease: string): Promise<void>;
     recordError(message: string, lease: string): Promise<void>;
+    // Called when the counselor deleted the event: cancel the booking (it must NOT be retried).
+    cancelDeleted?(booking: SyncableBooking, lease: string): Promise<boolean>;
   },
 ): Promise<SyncOutcome> {
   const lease = await deps.acquireLease();
   if (!lease) return "skipped";
+  let current: (SyncableBooking & { sync_status: string }) | null = null;
   try {
-    const current = await deps.fetchCurrent();
+    current = await deps.fetchCurrent();
     if (!current || current.sync_status !== "pending") {
       await deps.releaseLease(lease);
       return "skipped";
@@ -111,7 +136,49 @@ export async function syncOne(
     const acknowledged = await deps.acknowledge(current, result.meet_link ?? null, lease);
     return acknowledged ? "synced" : "requeued";
   } catch (err) {
+    if (err instanceof EventDeletedError && deps.cancelDeleted && current) {
+      if (await deps.cancelDeleted(current, lease)) return "calendar-cancelled";
+      await deps.releaseLease(lease);
+      return "skipped"; // the booking changed meanwhile; the next run decides again
+    }
     await deps.recordError(String(err).slice(0, 500), lease);
+    return "failed";
+  }
+}
+
+export type VerifyOutcome = "ok" | "cancelled" | "skipped" | "failed";
+
+// Spot-checks ONE confirmed, in-sync booking: does its Google event still exist? Only a clear answer
+// from Google (event missing, or status cancelled) cancels the booking. Any error, such as an outage,
+// an expired token or a timeout, leaves it exactly as it is: an outage is not a deletion.
+export async function verifyOne(
+  claimed: { id: string },
+  deps: {
+    acquireLease(): Promise<string | null>;
+    fetchCurrent(): Promise<(SyncableBooking & { sync_status: string }) | null>;
+    getEvent(booking: SyncableBooking): Promise<Record<string, any> | null>;
+    cancelDeleted(booking: SyncableBooking, lease: string): Promise<boolean>;
+    releaseLease(lease: string): Promise<void>;
+  },
+): Promise<VerifyOutcome> {
+  const lease = await deps.acquireLease();
+  if (!lease) return "skipped";
+  try {
+    const current = await deps.fetchCurrent();
+    if (!current || current.status !== "confirmed" || current.sync_status !== "synced") {
+      await deps.releaseLease(lease);
+      return "skipped";
+    }
+    const event = await deps.getEvent(current);
+    if (!isEventGone(event)) {
+      await deps.releaseLease(lease);
+      return "ok";
+    }
+    if (await deps.cancelDeleted(current, lease)) return "cancelled"; // also releases the lease
+    await deps.releaseLease(lease);
+    return "skipped";
+  } catch {
+    await deps.releaseLease(lease);
     return "failed";
   }
 }
