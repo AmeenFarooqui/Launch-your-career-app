@@ -1,10 +1,12 @@
 jest.mock("../lib/supabase", () => ({
   ensureAnonymousSession: jest.fn().mockResolvedValue({ user: { id: "test-user" } }),
+  signOutAndStartFresh: jest.fn().mockResolvedValue({ user: { id: "fresh-user" } }),
 }));
 
 import { renderRouter, screen } from "expo-router/testing-library";
 import { act, fireEvent } from "@testing-library/react-native";
 import { Alert } from "react-native";
+import { signOutAndStartFresh } from "../lib/supabase";
 
 test("app boots by redirecting to the Start Page", async () => {
   renderRouter("./app", { initialUrl: "/" });
@@ -124,12 +126,45 @@ test("Profile's Settings button navigates to the Settings screen", async () => {
   expect(screen).toHavePathname("/settings");
 });
 
-test("Settings' Log Out button navigates back to the Start Page", async () => {
+test("Settings' Log Out signs out of Supabase, then returns to the Start Page", async () => {
+  signOutAndStartFresh.mockClear();
   renderRouter("./app", { initialUrl: "/settings" });
 
-  fireEvent.press(screen.getByText("Log Out"));
+  await act(async () => {
+    fireEvent.press(screen.getByText("Log Out"));
+  });
 
+  expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
   expect(screen).toHavePathname("/start");
+});
+
+test("a failed Log Out tells the user and does NOT leave the Settings screen", async () => {
+  signOutAndStartFresh.mockClear();
+  signOutAndStartFresh.mockRejectedValueOnce(new Error("storage unavailable"));
+  const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  renderRouter("./app", { initialUrl: "/settings" });
+
+  await act(async () => {
+    fireEvent.press(screen.getByText("Log Out"));
+  });
+
+  expect(alertSpy).toHaveBeenCalledWith("Couldn't log out", expect.any(String));
+  expect(screen).toHavePathname("/settings"); // still signed in, so the user must not think they are out
+  alertSpy.mockRestore();
+  warn.mockRestore();
+});
+
+test("tapping Log Out twice only signs out once", async () => {
+  signOutAndStartFresh.mockClear();
+  renderRouter("./app", { initialUrl: "/settings" });
+
+  await act(async () => {
+    fireEvent.press(screen.getByText("Log Out"));
+    fireEvent.press(screen.getByText("Log Out"));
+  });
+
+  expect(signOutAndStartFresh).toHaveBeenCalledTimes(1);
 });
 
 test("Settings does not offer Delete Account until deletion really works", async () => {

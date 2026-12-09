@@ -1,15 +1,32 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Switch } from "react-native";
+import React, { useRef, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, Switch, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import PressableScale from "../PressableScale";
 import Screen from "../Screen";
 import { FadeInUp } from "../motion";
 import { COLORS, RADIUS, FONTS, TYPE, clay } from "../../constants/theme";
+import { signOutAndStartFresh } from "../../lib/supabase";
 
 export default function SettingsScreen() {
   const [reminders, setReminders] = useState(true);
   const [visible, setVisible] = useState(true);
+  const loggingOut = useRef(false);
+
+  const logOut = async () => {
+    if (loggingOut.current) return; // ignore a second tap while signing out
+    loggingOut.current = true;
+    try {
+      await signOutAndStartFresh();
+    } catch (error) {
+      console.warn("Log out failed", error);
+      Alert.alert("Couldn't log out", "Please check your connection and try again.");
+      return; // still signed in, so stay here
+    } finally {
+      loggingOut.current = false;
+    }
+    router.replace("/(auth)/start");
+  };
 
   return (
     <Screen>
@@ -74,7 +91,7 @@ export default function SettingsScreen() {
         <FadeInUp delay={220}>
           <PressableScale
             style={styles.logoutButton}
-            onPress={() => router.replace("/(auth)/start")}
+            onPress={logOut}
           >
             <Ionicons name="log-out" size={22} color={COLORS.white} />
             <Text style={styles.logoutText}>Log Out</Text>
