@@ -88,6 +88,7 @@ Deno.serve(safe(async (req) => {
   for (const claimed of due ?? []) {
     const outcome = await syncOne(claimed, {
       cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
+      calendarBound: async (booking) => (await admin.rpc("calendar_is_bound", { p_booking: booking.id })).data === true,
       // Lease first, THEN re-read the row: it may have changed since it was claimed.
       acquireLease: async () => (await admin.rpc("acquire_sync_lease", { p_booking: claimed.id, p_seconds: 60 })).data ?? null,
       fetchCurrent: async () => (await admin.from("bookings").select("*").eq("id", claimed.id).single()).data,
@@ -129,13 +130,22 @@ Deno.serve(safe(async (req) => {
               guardianEmail: recipients.guardian_email,
               requestId: b.id,
             });
+            const confirmCreated = async () => {
+              const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: b.id, p_lease: lease });
+              if (confirmError) console.error("confirm_invite_created failed:", confirmError);
+            };
             try {
-              return await createCalendarEvent(access, "primary", body);
+              const created = await createCalendarEvent(access, "primary", body);
+              await confirmCreated();
+              return created;
             } catch (err) {
               // 409: the original request created it just now. Use that event.
               if (err instanceof GoogleApiError && err.status === 409) {
                 const existing = await getCalendarEvent(access, "primary", b.google_event_id);
-                if (existing) return existing;
+                if (existing) {
+                  await confirmCreated();
+                  return existing;
+                }
               }
               throw err;
             }
@@ -168,7 +178,7 @@ Deno.serve(safe(async (req) => {
   }
 
   // Spot-check upcoming bookings that are in sync: has the counselor deleted the event by hand?
-  const verified = { ok: 0, cancelled: 0, skipped: 0, failed: 0 };
+  const verified = { ok: 0, cancelled: 0, skipped: 0, failed: 0, unverifiable: 0 };
   const { data: toVerify, error: verifyClaimError } = await admin.rpc("claim_bookings_to_verify", { p_limit: VERIFY_BATCH });
   if (verifyClaimError) console.error("claim_bookings_to_verify failed:", verifyClaimError);
   for (const claimed of toVerify ?? []) {
@@ -186,6 +196,7 @@ Deno.serve(safe(async (req) => {
         }
       },
       cancelDeleted: (booking, lease) => cancelBecauseEventGone(booking as SyncableBooking & { student_id?: string | null }, lease),
+      calendarBound: async (booking) => (await admin.rpc("calendar_is_bound", { p_booking: booking.id })).data === true,
       releaseLease: async (lease) => {
         await admin.rpc("release_sync_lease", { p_booking: claimed.id, p_lease: lease });
       },

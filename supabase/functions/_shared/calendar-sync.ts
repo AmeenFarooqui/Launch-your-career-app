@@ -17,6 +17,9 @@ export interface SyncableBooking {
   meet_link: string | null;
   google_event_id: string;
   student_id?: string | null;
+  // Set once the invite is confirmed to exist. Tells "never created" (a request died: create it) from
+  // "created, now missing" (do NOT recreate: the counselor may have deleted it on purpose).
+  invite_created_at?: string | null;
 }
 
 const sameInstant = (a?: string, b?: string) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime();
@@ -46,9 +49,15 @@ export function buildSessionEvent(p: {
 // The counselor deleted this event from their own calendar. Never undo that: the booking must be
 // cancelled, not retried (a retry could patch the deleted event back to life).
 export class EventDeletedError extends Error {
-  constructor() {
+  // true: Google itself returned the event with status "cancelled" (proof).
+  // false: the event is merely MISSING, which is also what Google answers when we cannot see the
+  // calendar (for example a different Google account was connected), so it only counts as a deletion
+  // when the booking is bound to the calendar we are reading.
+  confirmedByGoogle: boolean;
+  constructor(confirmedByGoogle = true) {
     super("The counselor deleted this event from their calendar");
     this.name = "EventDeletedError";
+    this.confirmedByGoogle = confirmedByGoogle;
   }
 }
 
@@ -75,8 +84,12 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
   let event = await api.getEvent(booking.google_event_id);
   if (event && event.status === "cancelled") throw new EventDeletedError(); // never patch it back to life
   let recreated = false;
+  if (!event && booking.invite_created_at) {
+    // The invite WAS created and is now missing: never recreate it behind the counselor's back.
+    throw new EventDeletedError(false);
+  }
   if (!event) {
-    // The booking was reserved but the request that should have created the event died.
+    // The invite was never confirmed: the request that should have created it died. Create it.
     // The stored link (if any) belonged to the deleted event. Drop it BEFORE recreating: if the clear
     // fails we stop with nothing changed, and if the new event has no link yet the retry sees no stored
     // link and keeps waiting instead of mistaking the old link for current.
@@ -121,6 +134,8 @@ export async function syncOne(
     recordError(message: string, lease: string): Promise<void>;
     // Called when the counselor deleted the event: cancel the booking (it must NOT be retried).
     cancelDeleted?(booking: SyncableBooking, lease: string): Promise<boolean>;
+    // Is the booking bound to the calendar we are reading? Needed before a MISSING event counts as deleted.
+    calendarBound?(booking: SyncableBooking): Promise<boolean>;
   },
 ): Promise<SyncOutcome> {
   const lease = await deps.acquireLease();
@@ -137,6 +152,11 @@ export async function syncOne(
     return acknowledged ? "synced" : "requeued";
   } catch (err) {
     if (err instanceof EventDeletedError && deps.cancelDeleted && current) {
+      if (!err.confirmedByGoogle && !(await deps.calendarBound?.(current))) {
+        // Missing, but we cannot show it is the same calendar: not proof of a deletion. Leave the booking.
+        await deps.recordError("The event is missing, but it could not be verified that this is the calendar the booking was made on (was a different Google account connected?). Needs a person to look.", lease);
+        return "failed";
+      }
       if (await deps.cancelDeleted(current, lease)) return "calendar-cancelled";
       await deps.releaseLease(lease);
       return "skipped"; // the booking changed meanwhile; the next run decides again
@@ -146,7 +166,7 @@ export async function syncOne(
   }
 }
 
-export type VerifyOutcome = "ok" | "cancelled" | "skipped" | "failed";
+export type VerifyOutcome = "ok" | "cancelled" | "skipped" | "failed" | "unverifiable";
 
 // Spot-checks ONE confirmed, in-sync booking: does its Google event still exist? Only a clear answer
 // from Google (event missing, or status cancelled) cancels the booking. Any error, such as an outage,
@@ -158,6 +178,7 @@ export async function verifyOne(
     fetchCurrent(): Promise<(SyncableBooking & { sync_status: string }) | null>;
     getEvent(booking: SyncableBooking): Promise<Record<string, any> | null>;
     cancelDeleted(booking: SyncableBooking, lease: string): Promise<boolean>;
+    calendarBound(booking: SyncableBooking): Promise<boolean>;
     releaseLease(lease: string): Promise<void>;
   },
 ): Promise<VerifyOutcome> {
@@ -173,6 +194,12 @@ export async function verifyOne(
     if (!isEventGone(event)) {
       await deps.releaseLease(lease);
       return "ok";
+    }
+    // A MISSING event proves nothing unless this is still the calendar the booking was made on;
+    // only Google returning the event as "cancelled" is proof on its own.
+    if (event === null && !(await deps.calendarBound(current))) {
+      await deps.releaseLease(lease);
+      return "unverifiable";
     }
     if (await deps.cancelDeleted(current, lease)) return "cancelled"; // also releases the lease
     await deps.releaseLease(lease);

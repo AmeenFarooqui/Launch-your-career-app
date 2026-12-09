@@ -2,6 +2,7 @@
 import { getAccessToken, GoogleTokenError } from "../_shared/google-calendar.ts";
 import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
+import { googleAccountId } from "../_shared/identity.ts";
 
 Deno.serve(safe(async (req) => {
   const user = await requireUser(req);
@@ -29,7 +30,12 @@ Deno.serve(safe(async (req) => {
 
   const { error: tokenError } = await admin
     .from("counselor_tokens")
-    .upsert({ counselor_id: user.id, refresh_token }, { onConflict: "counselor_id" });
+    .upsert(
+      // calendar_id: which Google account this token belongs to, so a later reconnect with a DIFFERENT
+      // account is never mistaken for "the counselor deleted every event".
+      { counselor_id: user.id, refresh_token, calendar_id: googleAccountId(user) },
+      { onConflict: "counselor_id" },
+    );
   if (tokenError) {
     console.error("counselor_tokens upsert failed:", tokenError);
     throw new HttpError(500, "Failed to save calendar connection");

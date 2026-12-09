@@ -71,7 +71,7 @@ await gpost("/__reset");
 const counselorUser = await makeUser("counselor");
 const COUNSELOR = counselorUser.id;
 await admin.from("counselors").upsert({ id: COUNSELOR, name: "E2E", timezone: "America/Chicago", working_hours: hours, allowed_durations: [30, 60], approved: true, calendar_connected: true });
-await admin.from("counselor_tokens").upsert({ counselor_id: COUNSELOR, refresh_token: "good" });
+await admin.from("counselor_tokens").upsert({ counselor_id: COUNSELOR, refresh_token: "good", calendar_id: "cal-e2e" });
 
 const studentUser = await makeUser("student");
 const STUDENT = studentUser.id;
@@ -477,6 +477,74 @@ try {
     const ev = await eventOf(eventId);
     eq(ev.deleted, true, "the deleted event stayed deleted");
     eq(ev.patched, undefined, "and was never patched back to life");
+  });
+  const setCalendarIdentity = (id) => admin.from("counselor_tokens").update({ calendar_id: id }).eq("counselor_id", COUNSELOR);
+
+  await test("a missing event is NOT a deletion when the counselor has connected a different Google account", async () => {
+    const { row } = await bookSynced(11);
+    eq(row.calendar_id, "cal-e2e", "the booking is bound to the calendar it was made on");
+    await setCalendarIdentity("someone-else"); // reconnected another account: old events are simply not visible
+    await gpost("/__purge", { id: row.google_event_id });
+    await uncheck(row.id);
+    const w = await syncWorker();
+    await setCalendarIdentity("cal-e2e");
+    eq(w.body.verified.cancelled, 0, "nothing cancelled");
+    eq(w.body.verified.unverifiable, 1, "reported as unverifiable, for a person to look at");
+    eq((await rowOf(row.id)).status, "confirmed", "the valid booking is untouched");
+    await call("cancel-booking", { booking_id: row.id }, TOKEN);
+  });
+
+  await test("an invite that was created and then vanished is cancelled, never recreated behind the counselor's back", async () => {
+    await gpost("/__fail", { conference: true }); // no Meet link yet, so the booking stays pending
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    await gpost("/__fail", { conference: false });
+    eq(r.status, 200, `create (${JSON.stringify(r.body)})`);
+    const id = r.body.booking.id;
+    const before = await rowOf(id);
+    eq(before.sync_status, "pending", "pending");
+    ok(before.invite_created_at, "the invite is recorded as created even though the link is not ready");
+    await gpost("/__purge", { id: before.google_event_id });
+    await dueNow(id);
+    const w = await syncWorker();
+    eq(w.body["calendar-cancelled"], 1, `worker (${JSON.stringify(w.body)})`);
+    eq((await rowOf(id)).status, "cancelled", "booking cancelled");
+    eq(await eventOf(before.google_event_id), undefined, "and the invite was NOT recreated");
+  });
+
+  await test("the same vanished invite on a DIFFERENT Google account is not cancelled or recreated, and is flagged", async () => {
+    await gpost("/__fail", { conference: true });
+    const day = pickOnDistinctDays(slots30, 12)[11];
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    await gpost("/__fail", { conference: false });
+    const id = r.body.booking.id;
+    const eventId = (await rowOf(id)).google_event_id;
+    await setCalendarIdentity("someone-else");
+    await gpost("/__purge", { id: eventId });
+    await dueNow(id);
+    const w = await syncWorker();
+    await setCalendarIdentity("cal-e2e");
+    eq(w.body["calendar-cancelled"], 0, "nothing cancelled");
+    const row = await rowOf(id);
+    eq(row.status, "confirmed", "still confirmed");
+    ok(row.sync_error?.includes("could not be verified"), `the reason is recorded: ${row.sync_error}`);
+    eq(await eventOf(eventId), undefined, "and nothing was recreated");
+    await call("cancel-booking", { booking_id: id }, TOKEN);
+  });
+
+  await test("rescheduling a session the counselor already deleted is refused, and changes nothing", async () => {
+    const { row } = await bookSynced(11);
+    await gpost("/__manualDelete", { id: row.google_event_id });
+    const r = await call("reschedule-booking", { booking_id: row.id, new_start_time: slots30.at(-8), new_duration_minutes: 30 }, TOKEN);
+    eq(r.status, 409, `status (${JSON.stringify(r.body)})`);
+    const after = await rowOf(row.id);
+    eq(new Date(after.start_time).toISOString(), new Date(row.start_time).toISOString(), "the booking was not moved");
+    eq((await eventOf(row.google_event_id)).patched, undefined, "and the deleted event was not patched back to life");
+    // purged completely: same refusal
+    await gpost("/__purge", { id: row.google_event_id });
+    eq((await call("reschedule-booking", { booking_id: row.id, new_start_time: slots30.at(-8), new_duration_minutes: 30 }, TOKEN)).status, 409, "purged event");
+    await uncheck(row.id);
+    eq((await syncWorker()).body.verified.cancelled, 1, "the spot-check then cancels it");
   });
   await test("deactivate-counselor cancels upcoming bookings and blocks new ones", async () => {
     const activeBefore = (await bookings()).filter((b) => b.status === "confirmed" && new Date(b.start_time) > new Date()).length;

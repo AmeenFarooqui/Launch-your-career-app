@@ -271,6 +271,7 @@ function verifyDeps(over: Record<string, unknown> = {}) {
     fetchCurrent: () => (log.push("fetch"), Promise.resolve({ ...booking, sync_status: "synced" } as Current | null)),
     getEvent: () => (log.push("getEvent"), Promise.resolve({ status: "confirmed" } as Record<string, unknown> | null)),
     cancelDeleted: () => (log.push("cancel"), Promise.resolve(true)),
+    calendarBound: () => (log.push("bound?"), Promise.resolve(true)),
     releaseLease: (l: string) => (log.push(`release:${l}`), Promise.resolve()),
     ...over,
   };
@@ -325,4 +326,62 @@ Deno.test("calendarCancellationPush - tells the student plainly and does not lea
   const msg = calendarCancellationPush();
   assertEquals(msg.title, "Session cancelled");
   assertEquals(/cancelled/i.test(msg.body) && /counselor/i.test(msg.body), true);
+});
+// ---- a missing event is only a deletion if we are still looking at the SAME calendar ----
+Deno.test("reconcileBooking - a missing event for a booking whose invite WAS created is not recreated", async () => {
+  const { api, calls } = fakeApi(null);
+  const err = await reconcileBooking(
+    { ...booking, meet_link: "https://meet.example/old", invite_created_at: "2026-12-01T00:00:00Z" },
+    api,
+  ).catch((e) => e);
+  assertEquals(err instanceof EventDeletedError && err.confirmedByGoogle, false); // absence is not proof
+  assertEquals(calls, ["get"]); // no discard, no create: the counselor may have deleted it on purpose
+});
+
+Deno.test("reconcileBooking - a missing event for a booking whose invite was NEVER confirmed is still created (crash recovery)", async () => {
+  const { api, calls } = fakeApi(null);
+  await reconcileBooking({ ...booking, meet_link: null, invite_created_at: null }, api);
+  assertEquals(calls, ["get", "create"]);
+});
+
+Deno.test("syncOne - a missing event cancels the booking only if it is bound to this very calendar", async () => {
+  const mk = (bound: boolean, confirmed: boolean) => {
+    const errors: string[] = [];
+    const cancelled: string[] = [];
+    const { deps, log } = syncDeps({
+      reconcile: () => Promise.reject(new EventDeletedError(confirmed)),
+      cancelDeleted: (_b: unknown, lease: string) => (cancelled.push(lease), Promise.resolve(true)),
+      calendarBound: () => (log.push("bound?"), Promise.resolve(bound)),
+      recordError: (m: string) => (errors.push(m), Promise.resolve()),
+    } as never);
+    return { deps, log, errors, cancelled };
+  };
+
+  const bound = mk(true, false);
+  assertEquals(await syncOne({ id: "b1" }, bound.deps), "calendar-cancelled");
+  assertEquals(bound.cancelled, ["lease-1"]);
+
+  const other = mk(false, false); // e.g. the counselor reconnected a DIFFERENT Google account
+  assertEquals(await syncOne({ id: "b1" }, other.deps), "failed");
+  assertEquals(other.cancelled, []);
+  assertEquals(/could not be verified/i.test(other.errors[0]), true);
+
+  const positive = mk(false, true); // Google itself said "cancelled": proof, no binding needed
+  assertEquals(await syncOne({ id: "b1" }, positive.deps), "calendar-cancelled");
+  assertEquals(positive.log.includes("bound?"), false);
+});
+
+Deno.test("verifyOne - a missing event cancels the booking only when the calendar is the bound one", async () => {
+  const bound = verifyDeps({ getEvent: () => Promise.resolve(null) });
+  assertEquals(await verifyOne({ id: "b1" }, bound.deps), "cancelled");
+
+  const other = verifyDeps({ getEvent: () => Promise.resolve(null), calendarBound: () => Promise.resolve(false) });
+  assertEquals(await verifyOne({ id: "b1" }, other.deps), "unverifiable");
+  assertEquals(other.log.includes("cancel"), false);
+  assertEquals(other.log.at(-1), "release:lease-1");
+});
+
+Deno.test("verifyOne - Google itself saying 'cancelled' is proof even if the calendar binding is unknown", async () => {
+  const { deps } = verifyDeps({ getEvent: () => Promise.resolve({ status: "cancelled" }), calendarBound: () => Promise.resolve(false) });
+  assertEquals(await verifyOne({ id: "b1" }, deps), "cancelled");
 });

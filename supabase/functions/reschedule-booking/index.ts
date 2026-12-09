@@ -23,7 +23,7 @@ Deno.serve(safe(async (req) => {
 
   const { data: booking, error: bookingError } = await admin
     .from("bookings")
-    .select("student_id, counselor_id, start_time, end_time, status, google_event_id")
+    .select("student_id, counselor_id, start_time, end_time, status, google_event_id, invite_created_at")
     .eq("id", booking_id)
     .single();
   if (bookingError || !booking || booking.student_id !== studentId) {
@@ -58,6 +58,16 @@ Deno.serve(safe(async (req) => {
   }
 
   const accessToken = await getAccessToken(tokenRow.refresh_token);
+  // Check the invite BEFORE changing anything: if the counselor already deleted it from their calendar,
+  // moving it would resurrect an event they removed on purpose. Refuse; the worker cancels the booking.
+  const existing = await getCalendarEvent(accessToken, "primary", booking.google_event_id);
+  if (existing?.status === "cancelled") {
+    throw new HttpError(409, "This session was removed from the counselor's calendar, so it can't be moved. It will be cancelled shortly.");
+  }
+  if (!existing && booking.invite_created_at) {
+    throw new HttpError(409, "We couldn't find this session on the counselor's calendar, so it can't be moved right now.");
+  }
+
   await requireOpenSlot(accessToken, counselor, new_start_time, new_duration_minutes, {
     start: booking.start_time,
     end: booking.end_time,
@@ -94,7 +104,9 @@ Deno.serve(safe(async (req) => {
   if (lease) {
     try {
       const current = await getCalendarEvent(accessToken, "primary", booking.google_event_id);
-      if (!current) throw new Error("The calendar event is missing; the worker will recreate it");
+      if (!current) throw new Error("The calendar event is missing; the worker will decide what to do");
+      // Deleted by the counselor between the check above and now: never patch it back to life.
+      if (current.status === "cancelled") throw new Error("The counselor deleted this event; the worker will cancel the booking");
       await patchCalendarEvent(
         accessToken,
         "primary",

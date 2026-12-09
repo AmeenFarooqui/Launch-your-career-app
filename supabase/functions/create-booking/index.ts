@@ -121,6 +121,10 @@ Deno.serve(safe(async (req) => {
         }
       }
       meetLink = event?.hangoutLink ?? event?.conferenceData?.entryPoints?.[0]?.uri ?? null;
+      // Record that the invite exists even if the Meet link is not ready yet, so a later missing event
+      // is never mistaken for "never created" and recreated.
+      const { error: confirmError } = await admin.rpc("confirm_invite_created", { p_booking: reserved.id, p_lease: lease });
+      if (confirmError) console.error("confirm_invite_created failed (the worker will reconcile):", confirmError);
     } catch (error) {
       // Cancel the reservation and queue the cancellation: if Google actually created the event
       // before the failure, the worker deletes it by its known id.
