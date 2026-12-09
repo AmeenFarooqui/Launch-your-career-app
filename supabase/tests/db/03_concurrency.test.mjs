@@ -31,14 +31,17 @@ function assert(cond, msg) {
   if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
 }
 
-const cleanup = () =>
-  must(`delete from auth.users where id in ('${STUDENT}', ${counselorIds.map((c) => `'${c}'`).join(",")});`);
+const FIXTURE_IDS = `('${STUDENT}', ${counselorIds.map((c) => `'${c}'`).join(",")})`;
+// Only ever delete rows this test created (they all have a conc- email).
+const cleanup = () => must(`delete from auth.users where id in ${FIXTURE_IDS} and email like 'conc-%';`);
 
 const day = (n) => `date_trunc('day', now() + interval '${n} days') + interval '10 hours'`;
 const reserve = (counselor, n) =>
   `select id from public.reserve_booking('${STUDENT}', '${counselor}', ${day(n)}, ${day(n)} + interval '30 minutes', 'm', 'e');`;
 
 async function main() {
+  const foreign = await must(`select count(*) from auth.users where id in ${FIXTURE_IDS} and email not like 'conc-%';`);
+  if (foreign !== "0") throw new Error("a real user already uses one of this test's fixed ids; refusing to run");
   await cleanup();
   await must(
     `insert into auth.users (id, instance_id, aud, role, email) values ` +

@@ -11,10 +11,14 @@ import { fileURLToPath } from "node:url";
 const dir = dirname(fileURLToPath(import.meta.url));
 const filter = process.argv[2] ?? "";
 
+// Use this project's own database container (named after project_id in supabase/config.toml), never
+// just "the first supabase_db_*", so these tests cannot run against another project's data.
+const config = readFileSync(join(dir, "..", "..", "config.toml"), "utf8");
+const projectId = config.match(/^project_id\s*=\s*"([^"]+)"/m)?.[1];
 const ps = spawnSync("docker", ["ps", "--format", "{{.Names}}"], { encoding: "utf8" });
-const container = ps.stdout?.split("\n").find((n) => n.startsWith("supabase_db_"));
+const container = projectId && ps.stdout?.split("\n").map((n) => n.trim()).find((n) => n === `supabase_db_${projectId}`);
 if (!container) {
-  console.error("No supabase_db_* container is running. Run `npx supabase start` first.");
+  console.error(`No running supabase_db_${projectId} container. Run ` + "`npx supabase start` first.");
   process.exit(2);
 }
 

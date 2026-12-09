@@ -3,7 +3,7 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false}
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -54,7 +54,9 @@ export function startFakeGoogle(port = 54399) {
       const id = m[1];
       if (req.method === "POST") {
         if (fail.create) return send(res, 500, { error: "boom" });
-        const ev = { ...body, id: `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };
+        // Like Google: a caller-chosen id is kept, and reusing one is a 409.
+        if (body.id && events.has(body.id)) return send(res, 409, { error: "identifier already exists" });
+        const ev = { ...body, id: body.id ?? `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };
         if (!fail.conference) ev.hangoutLink = `https://meet.example/${ev.id}`;
         events.set(ev.id, ev);
         return send(res, 200, ev);
@@ -66,6 +68,12 @@ export function startFakeGoogle(port = 54399) {
       if (req.method === "GET") return send(res, 200, ev);
       if (req.method === "PATCH") {
         if (fail.patch) return send(res, 500, { error: "boom" });
+        // Simulates a slow request: the NEXT patch only lands after this many milliseconds.
+        if (fail.delayNextPatchMs) {
+          const ms = fail.delayNextPatchMs;
+          fail.delayNextPatchMs = 0;
+          await new Promise((r) => setTimeout(r, ms));
+        }
         Object.assign(ev, body);
         ev.patched = (ev.patched ?? 0) + 1;
         return send(res, 200, ev);

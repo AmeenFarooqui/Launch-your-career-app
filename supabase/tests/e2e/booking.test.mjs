@@ -43,24 +43,42 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 // ---------- setup ----------
 const hours = Object.fromEntries(["sun", "mon", "tue", "wed", "thu", "fri", "sat"].map((d) => [d, [["06:00", "22:00"]]]));
-async function cleanUsers() {
-  const { data } = await admin.auth.admin.listUsers({ perPage: 200 });
-  for (const u of data.users) if (u.email?.startsWith("e2e-") || u.is_anonymous) await admin.auth.admin.deleteUser(u.id);
+// Every fixture is unique to this run and recorded, and teardown deletes ONLY those ids (plus
+// leftovers of a crashed earlier run, which always carry the e2e- email prefix). Nothing else in the
+// local database is ever touched.
+const RUN = Date.now().toString(36);
+const PASSWORD = "e2e-Password-123!";
+const created = [];
+async function makeUser(label) {
+  const email = `e2e-${RUN}-${label}@example.com`;
+  const { data, error } = await admin.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
+  if (error) throw new Error(`could not create ${label}: ${error.message}`);
+  created.push(data.user.id);
+  const client = createClient(API, env.ANON_KEY, { auth: { persistSession: false } });
+  const { data: session, error: signInError } = await client.auth.signInWithPassword({ email, password: PASSWORD });
+  if (signInError) throw new Error(`could not sign in ${label}: ${signInError.message}`);
+  return { id: data.user.id, token: session.session.access_token, client };
 }
-await cleanUsers();
+async function cleanUsers() {
+  for (const id of created) await admin.auth.admin.deleteUser(id);
+  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  for (const u of data.users) if (u.email?.startsWith("e2e-")) await admin.auth.admin.deleteUser(u.id);
+}
+await cleanUsers(); // leftovers from a crashed run
+created.length = 0;
 await gpost("/__reset");
 
-const { data: cu } = await admin.auth.admin.createUser({ email: "e2e-counselor@example.com", email_confirm: true });
-const COUNSELOR = cu.user.id;
+const counselorUser = await makeUser("counselor");
+const COUNSELOR = counselorUser.id;
 await admin.from("counselors").upsert({ id: COUNSELOR, name: "E2E", timezone: "America/Chicago", working_hours: hours, allowed_durations: [30, 60], approved: true, calendar_connected: true });
 await admin.from("counselor_tokens").upsert({ counselor_id: COUNSELOR, refresh_token: "good" });
 
-const studentClient = createClient(API, env.ANON_KEY, { auth: { persistSession: false } });
-const { data: su } = await studentClient.auth.signInAnonymously();
-const STUDENT = su.user.id;
-const TOKEN = su.session.access_token;
-await studentClient.from("profiles").update({ email: "student@example.com", guardian_email: "guardian@example.com" }).eq("id", STUDENT);
+const studentUser = await makeUser("student");
+const STUDENT = studentUser.id;
+const TOKEN = studentUser.token;
+await studentUser.client.from("profiles").update({ email: "student@example.com", guardian_email: "guardian@example.com" }).eq("id", STUDENT);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dayOf = (iso) => iso.slice(0, 10);
 const pickOnDistinctDays = (slots, count) => {
   const seen = new Set();
@@ -154,9 +172,7 @@ try {
   });
 
   await test("another user cannot cancel or reschedule my booking", async () => {
-    const other = createClient(API, env.ANON_KEY, { auth: { persistSession: false } });
-    const { data } = await other.auth.signInAnonymously();
-    const t = data.session.access_token;
+    const t = (await makeUser("intruder")).token;
     eq((await call("cancel-booking", { booking_id: made[0].id }, t)).status, 403, "cancel");
     eq((await call("reschedule-booking", { booking_id: made[0].id, new_start_time: slots30[40], new_duration_minutes: 30 }, t)).status, 404, "reschedule");
   });
@@ -176,6 +192,7 @@ try {
   const syncWorker = (token = env.SERVICE_ROLE_KEY) => call("sync-calendar", {}, token);
   const rowOf = async (id) => (await admin.from("bookings").select("*").eq("id", id).single()).data;
   const eventOf = async (eventId) => (await gstate()).events.find((e) => e.id === eventId);
+  const dueNow = (id) => admin.from("bookings").update({ sync_next_at: new Date().toISOString() }).eq("id", id);
 
   await test("the sync worker refuses callers that are not the service role", async () => {
     eq((await syncWorker(TOKEN)).status, 403, "student");
@@ -219,6 +236,30 @@ try {
     eq((await rowOf(victim.id)).sync_status, "synced", "row synced");
   });
 
+  await test("a SLOW older Google write cannot leave the invite at the old time", async () => {
+    const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
+    const older = r60.body.slots.at(-9);
+    const newer = r60.body.slots.at(-12);
+    await gpost("/__fail", { delayNextPatchMs: 2500 }); // the FIRST patch (the older change) is slow
+    const slowRequest = call("reschedule-booking", { booking_id: made[0].id, new_start_time: older, new_duration_minutes: 60 }, TOKEN);
+    await sleep(900);
+    const fast = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
+    eq(fast.status, 200, `newer reschedule (${JSON.stringify(fast.body)})`);
+    eq(fast.body.sync_status, "synced", "the newer change reached Google first");
+    const slow = await slowRequest;
+    eq(slow.status, 200, `older reschedule (${JSON.stringify(slow.body)})`);
+    eq(slow.body.sync_status, "pending", "the older change must NOT claim to be in sync");
+    // Google now holds the OLDER time, because the slow write landed last ...
+    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), older, "calendar was overwritten with the older time");
+    // ... but the database knows it is wrong and has queued the repair
+    const row = await rowOf(made[0].id);
+    eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
+    eq(row.sync_status, "pending", "booking re-queued");
+    await dueNow(made[0].id);
+    ok((await syncWorker()).body.synced >= 1, "worker repaired it");
+    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), newer, "calendar ends on the newer time");
+    eq((await rowOf(made[0].id)).sync_status, "synced", "booking synced");
+  });
   await test("a booking made before Google finished the Meet link gets the link from the worker", async () => {
     await gpost("/__fail", { conference: true });
     const day = pickOnDistinctDays(slots30, 4)[3];
@@ -226,13 +267,59 @@ try {
     eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
     eq(r.body.booking.meet_link, null, "no link yet");
     eq((await rowOf(r.body.booking.id)).sync_status, "pending", "row pending");
+    // rescheduling before the link exists must not make the booking look finished
+    const moved = await call("reschedule-booking", { booking_id: r.body.booking.id, new_start_time: slots30.at(-3), new_duration_minutes: 30 }, TOKEN);
+    eq(moved.status, 200, `reschedule (${JSON.stringify(moved.body)})`);
+    eq(moved.body.sync_status, "pending", "still pending: no Meet link yet");
+    eq((await rowOf(r.body.booking.id)).meet_link, null, "still no link");
     await gpost("/__fail", { conference: false });
+    await dueNow(r.body.booking.id);
     ok((await syncWorker()).body.synced >= 1, "worker synced");
     const row = await rowOf(r.body.booking.id);
     ok(row.meet_link?.startsWith("https://meet.example/"), "link stored");
     eq(row.sync_status, "synced", "row synced");
   });
 
+  await test("if Google cannot create the invite, the reservation is cancelled and the slot is freed", async () => {
+    const day = pickOnDistinctDays(slots30, 7)[6];
+    const activeBefore = (await bookings()).filter((b) => b.status === "confirmed").length;
+    await gpost("/__fail", { create: true });
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 502, `status (${JSON.stringify(r.body)})`);
+    await gpost("/__fail", { create: false });
+    const row = (await bookings()).find((b) => new Date(b.start_time).toISOString() === day);
+    eq(row.status, "cancelled", "reservation cancelled");
+    eq((await bookings()).filter((b) => b.status === "confirmed").length, activeBefore, "no confirmed booking left behind");
+    // the worker removes any half-created event by its known id; there is none here, which counts as done
+    await dueNow(row.id);
+    ok((await syncWorker()).body.synced >= 1, "worker finished the cleanup");
+    eq((await rowOf(row.id)).sync_status, "synced", "cleanup synced");
+    // and the slot can be booked again
+    const again = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(again.status, 200, `rebook (${JSON.stringify(again.body)})`);
+    await call("cancel-booking", { booking_id: again.body.booking.id }, TOKEN);
+  });
+
+  await test("a booking whose request died before creating the invite gets its event from the worker", async () => {
+    const day = pickOnDistinctDays(slots30, 8)[7];
+    const eventId = "crashrecovery" + RUN.replace(/[^0-9a-v]/g, "0");
+    const end = new Date(new Date(day).getTime() + 30 * 60000).toISOString();
+    // exactly what create-booking does first, then the process "dies" before calling Google
+    const { data: reserved, error } = await admin.rpc("reserve_booking", {
+      p_student: STUDENT, p_counselor: COUNSELOR, p_start: day, p_end: end, p_meet_link: null, p_event_id: eventId,
+    });
+    ok(!error, `reserve (${error?.message})`);
+    eq(await eventOf(eventId), undefined, "no event exists yet");
+    await dueNow(reserved.id);
+    ok((await syncWorker()).body.synced >= 1, "worker created the event");
+    const ev = await eventOf(eventId);
+    ok(ev, "event now exists under the reserved id");
+    eq(ev.attendees.map((a) => a.email).join(","), "student@example.com,guardian@example.com", "same attendees as a normal booking");
+    eq(ev.guestsCanInviteOthers, false, "guests cannot invite others");
+    const row = await rowOf(reserved.id);
+    ok(row.meet_link?.startsWith("https://meet.example/"), "link stored");
+    eq(row.sync_status, "synced", "synced");
+  });
   await test("a Google failure while reading the calendar offers nothing and books nothing", async () => {
     await gpost("/__fail", { freebusy: true });
     const before = (await bookings()).length;
