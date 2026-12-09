@@ -79,7 +79,9 @@ const TOKEN = studentUser.token;
 await studentUser.client.from("profiles").update({ email: "student@example.com", guardian_email: "guardian@example.com" }).eq("id", STUDENT);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const dayOf = (iso) => iso.slice(0, 10);
+// The COUNSELOR's calendar day: UTC dates put 23:30 and 00:00 UTC on "different days" though they are
+// 30 minutes apart on the same Chicago evening, and the 15 minute buffer refuses the second.
+const dayOf = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 const pickOnDistinctDays = (slots, count) => {
   const seen = new Set();
   return slots.filter((s) => (seen.has(dayOf(s)) ? false : seen.add(dayOf(s)))).slice(0, count);

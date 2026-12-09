@@ -64,7 +64,7 @@ async function scenario(name, setup, expectCode, expectText, extraEnv = {}) {
   await setup();
   const { code, out } = await runVerifier(extraEnv);
   const good = expectCode === 0 ? code === 0 : code !== 0 && code !== 2;
-  const textOk = !expectText || out.includes(expectText);
+  const textOk = [].concat(expectText ?? []).every((t) => out.includes(t));
   if (good && textOk) {
     console.log(`PASS  ${name}`);
   } else {
@@ -79,8 +79,15 @@ try {
   await scenario("a booking that never finishes syncing times out and fails", () => gpost("/__fail", { conference: true }), 1, "Timed out");
   await scenario("the two-account run passes", async () => {}, 0, "Two-account run", { GOOGLE_REFRESH_TOKEN_B: "other" });
   // Fails just after the switch to B, so the verifier must put account A back before exiting.
-  await scenario("a B token that names no account fails, and account A is reconnected", () => admin.from("counselor_tokens").update({ calendar_id: "a-as-stored" }).eq("counselor_id", COUNSELOR), 1, "(account A was reconnected)", { GOOGLE_REFRESH_TOKEN_B: "no-openid" });
-  // Put back exactly as stored, not re-derived from Google.
+  // Google goes down right after B is granted, so B is stored and the next step fails with no Google
+  // to ask: the verifier must still put A back, exactly as stored (not re-derived from Google).
+  await scenario(
+    "a failure after B is stored, during a Google outage, still reconnects A",
+    () => admin.from("counselor_tokens").update({ calendar_id: "a-as-stored" }).eq("counselor_id", COUNSELOR),
+    1,
+    ["Timed out", "flag the booking as unverifiable", "(account A was reconnected)"],
+    { GOOGLE_REFRESH_TOKEN_B: "other-then-outage" },
+  );
   const { data: tok } = await admin.from("counselor_tokens").select("refresh_token, calendar_id").eq("counselor_id", COUNSELOR).single();
   if (tok.refresh_token !== "good" || tok.calendar_id !== "a-as-stored") { failures.push("restore"); console.log(`FAIL  account A's row was not restored as stored: ${JSON.stringify(tok)}`); } else console.log("PASS  account A's row was restored exactly as stored");
 } finally {

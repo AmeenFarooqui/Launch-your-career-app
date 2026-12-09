@@ -52,9 +52,12 @@ export function startFakeGoogle(port = 54399) {
     // Two Google accounts, like reality: refresh token "other" belongs to account "someone-else", every
     // other good token to "cal-e2e". The id_token names the account (aud = the e2e client id), and
     // "no-openid" is a token granted without the openid scope, so Google names no account.
+    // "other-then-outage" is account "someone-else", and Google goes down right after granting it.
     if (path === "/token") {
+      if (fail.outage) return send(res, 503, { error: "backendError" });
       if (body.refresh_token === "dead") return send(res, 400, { error: "invalid_grant" });
-      const sub = body.refresh_token === "other" ? "someone-else" : "cal-e2e";
+      if (body.refresh_token === "other-then-outage") fail.outage = fail.get = true;
+      const sub = body.refresh_token.startsWith("other") ? "someone-else" : "cal-e2e";
       const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
       const id_token = `${b64({ alg: "none" })}.${b64({ iss: "https://accounts.google.com", aud: body.client_id, sub })}.x`;
       return send(res, 200, { access_token: `stub-access:${sub}`, expires_in: 3600, ...(body.refresh_token === "no-openid" ? {} : { id_token }) });
