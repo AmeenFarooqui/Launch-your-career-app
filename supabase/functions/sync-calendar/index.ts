@@ -8,6 +8,7 @@ import {
   deleteCalendarEvent,
   getAccessToken,
   getCalendarEvent,
+  GoogleApiError,
   GoogleTokenError,
   patchCalendarEvent,
 } from "../_shared/google-calendar.ts";
@@ -15,7 +16,7 @@ import { buildSessionEvent, reconcileBooking, type SyncableBooking } from "../_s
 import { json, safe } from "../_shared/http.ts";
 import { adminClient, requireServiceRole } from "../_shared/auth.ts";
 
-const BATCH = 25;
+const BATCH = 10;
 
 Deno.serve(safe(async (req) => {
   requireServiceRole(req);
@@ -30,8 +31,16 @@ Deno.serve(safe(async (req) => {
   const tokens = new Map<string, { refresh: string; access?: string }>();
   let synced = 0;
   let failed = 0;
+  let skipped = 0;
 
   for (const booking of due ?? []) {
+    // Take the booking's write lease right before touching it (not at claim time, which may be long
+    // before). If an immediate request holds it, leave the booking for the next run.
+    const { data: leased } = await admin.rpc("acquire_sync_lease", { p_booking: booking.id, p_seconds: 60 });
+    if (!leased) {
+      skipped++;
+      continue;
+    }
     try {
       let t = tokens.get(booking.counselor_id);
       if (!t) {
@@ -55,21 +64,27 @@ Deno.serve(safe(async (req) => {
         patchEvent: (id, patch) => patchCalendarEvent(access, "primary", id, patch),
         deleteEvent: (id) => deleteCalendarEvent(access, "primary", id),
         createEvent: async (b) => {
-          if (!b.student_id) throw new Error("The student account was deleted; cannot create the invite");
-          const { data: profile } = await admin.from("profiles").select("email, guardian_email").eq("id", b.student_id).single();
-          if (!profile?.email || !profile?.guardian_email) throw new Error("Student has no email addresses on file");
-          return await createCalendarEvent(
-            access,
-            "primary",
-            buildSessionEvent({
-              eventId: b.google_event_id,
-              start: b.start_time,
-              end: b.end_time,
-              studentEmail: profile.email,
-              guardianEmail: profile.guardian_email,
-              requestId: b.id,
-            }),
-          );
+          // The addresses recorded when the booking was reserved, never the editable profile.
+          const { data: recipients } = await admin.from("booking_recipients").select("student_email, guardian_email").eq("booking_id", b.id).single();
+          if (!recipients?.student_email || !recipients?.guardian_email) throw new Error("No recipients were recorded for this booking");
+          const body = buildSessionEvent({
+            eventId: b.google_event_id,
+            start: b.start_time,
+            end: b.end_time,
+            studentEmail: recipients.student_email,
+            guardianEmail: recipients.guardian_email,
+            requestId: b.id,
+          });
+          try {
+            return await createCalendarEvent(access, "primary", body);
+          } catch (err) {
+            // 409: the original request created it just now. Use that event.
+            if (err instanceof GoogleApiError && err.status === 409) {
+              const existing = await getCalendarEvent(access, "primary", b.google_event_id);
+              if (existing) return existing;
+            }
+            throw err;
+          }
         },
       });
 
@@ -92,9 +107,10 @@ Deno.serve(safe(async (req) => {
     } catch (err) {
       failed++;
       console.error(`Calendar sync failed for booking ${booking.id}:`, err);
-      await admin.from("bookings").update({ sync_error: String(err).slice(0, 500) }).eq("id", booking.id);
+      // End our lease; the claim already scheduled the next attempt with a backoff.
+      await admin.from("bookings").update({ sync_error: String(err).slice(0, 500), sync_lease_until: null }).eq("id", booking.id);
     }
   }
 
-  return json({ claimed: (due ?? []).length, synced, failed });
+  return json({ claimed: (due ?? []).length, synced, failed, skipped });
 }));

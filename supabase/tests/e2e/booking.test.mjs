@@ -236,7 +236,7 @@ try {
     eq((await rowOf(victim.id)).sync_status, "synced", "row synced");
   });
 
-  await test("a SLOW older Google write cannot leave the invite at the old time", async () => {
+  await test("a slow Google write cannot be overtaken by a newer one, and the booking ends at the newest time", async () => {
     const r60 = await call("get-availability", { counselor_id: COUNSELOR, duration_minutes: 60 }, TOKEN);
     const older = r60.body.slots.at(-9);
     const newer = r60.body.slots.at(-12);
@@ -245,13 +245,12 @@ try {
     await sleep(900);
     const fast = await call("reschedule-booking", { booking_id: made[0].id, new_start_time: newer, new_duration_minutes: 60 }, TOKEN);
     eq(fast.status, 200, `newer reschedule (${JSON.stringify(fast.body)})`);
-    eq(fast.body.sync_status, "synced", "the newer change reached Google first");
+    eq(fast.body.sync_status, "pending", "the newer request must not write to Google while the older one holds the lease");
     const slow = await slowRequest;
     eq(slow.status, 200, `older reschedule (${JSON.stringify(slow.body)})`);
     eq(slow.body.sync_status, "pending", "the older change must NOT claim to be in sync");
-    // Google now holds the OLDER time, because the slow write landed last ...
-    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), older, "calendar was overwritten with the older time");
-    // ... but the database knows it is wrong and has queued the repair
+    // Google holds the older time (only the slow request wrote), but the database knows it is not final
+    eq(new Date((await eventOf(made[0].google_event_id)).start.dateTime).toISOString(), older, "only the older write reached Google");
     const row = await rowOf(made[0].id);
     eq(new Date(row.start_time).toISOString(), newer, "database has the newer time");
     eq(row.sync_status, "pending", "booking re-queued");
@@ -300,6 +299,18 @@ try {
     await call("cancel-booking", { booking_id: again.body.booking.id }, TOKEN);
   });
 
+  await test("if the worker already created the event, the original request adopts it instead of cancelling", async () => {
+    const day = pickOnDistinctDays(slots30, 9)[8];
+    await gpost("/__fail", { conflictNextCreate: true });
+    const r = await call("create-booking", { counselor_id: COUNSELOR, start_time: day, duration_minutes: 30 }, TOKEN);
+    eq(r.status, 200, `status (${JSON.stringify(r.body)})`);
+    const row = await rowOf(r.body.booking.id);
+    eq(row.status, "confirmed", "booking stays confirmed");
+    eq(row.sync_status, "synced", "synced");
+    ok(row.meet_link?.startsWith("https://meet.example/"), "link taken from the existing event");
+    eq((await gstate()).events.filter((e) => e.id === row.google_event_id).length, 1, "exactly one event");
+    await call("cancel-booking", { booking_id: row.id }, TOKEN);
+  });
   await test("a booking whose request died before creating the invite gets its event from the worker", async () => {
     const day = pickOnDistinctDays(slots30, 8)[7];
     const eventId = "crashrecovery" + RUN.replace(/[^0-9a-v]/g, "0");
@@ -310,11 +321,14 @@ try {
     });
     ok(!error, `reserve (${error?.message})`);
     eq(await eventOf(eventId), undefined, "no event exists yet");
+    // the profile is edited after the reservation: the invite must still go to the reserved addresses
+    await studentUser.client.from("profiles").update({ email: "changed@example.com", guardian_email: "stranger@example.com" }).eq("id", STUDENT);
     await dueNow(reserved.id);
     ok((await syncWorker()).body.synced >= 1, "worker created the event");
     const ev = await eventOf(eventId);
     ok(ev, "event now exists under the reserved id");
-    eq(ev.attendees.map((a) => a.email).join(","), "student@example.com,guardian@example.com", "same attendees as a normal booking");
+    eq(ev.attendees.map((a) => a.email).join(","), "student@example.com,guardian@example.com", "invite went to the addresses recorded at reservation, not the edited profile");
+    await studentUser.client.from("profiles").update({ email: "student@example.com", guardian_email: "guardian@example.com" }).eq("id", STUDENT);
     eq(ev.guestsCanInviteOthers, false, "guests cannot invite others");
     const row = await rowOf(reserved.id);
     ok(row.meet_link?.startsWith("https://meet.example/"), "link stored");

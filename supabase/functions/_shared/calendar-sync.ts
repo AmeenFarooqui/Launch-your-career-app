@@ -49,9 +49,11 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
   }
 
   let event = await api.getEvent(booking.google_event_id);
+  let recreated = false;
   if (!event) {
     // The booking was reserved but the request that should have created the event died.
     event = await api.createEvent(booking);
+    recreated = true;
   } else if (
     // Only patch when the times differ: a patch makes Google email every attendee.
     !sameInstant(event.start?.dateTime, booking.start_time) ||
@@ -63,7 +65,8 @@ export async function reconcileBooking(booking: SyncableBooking, api: SyncApi): 
     });
   }
 
-  if (!booking.meet_link) {
+  // A recreated event has a NEW Meet link; the stored one (if any) belonged to the deleted event.
+  if (recreated || !booking.meet_link) {
     const link = event.hangoutLink ?? event.conferenceData?.entryPoints?.[0]?.uri;
     if (!link) throw new Error("Meet link is not ready yet");
     return { meet_link: link };

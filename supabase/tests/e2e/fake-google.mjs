@@ -3,7 +3,7 @@
 //   GET  /__state            -> everything recorded so far
 //   POST /__reset            -> clear events, busy blocks and failure switches
 //   POST /__busy             -> body {busy:[{start,end}]} what freeBusy reports
-//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number}
+//   POST /__fail             -> body {create|patch|delete|freebusy|conference: true|false, delayNextPatchMs: number, conflictNextCreate: bool}
 import http from "node:http";
 
 export function startFakeGoogle(port = 54399) {
@@ -54,6 +54,12 @@ export function startFakeGoogle(port = 54399) {
       const id = m[1];
       if (req.method === "POST") {
         if (fail.create) return send(res, 500, { error: "boom" });
+        // Simulates the sync worker having created this very event an instant earlier.
+        if (fail.conflictNextCreate && body.id) {
+          fail.conflictNextCreate = false;
+          events.set(body.id, { ...body, query: {}, hangoutLink: `https://meet.example/${body.id}` });
+          return send(res, 409, { error: "identifier already exists" });
+        }
         // Like Google: a caller-chosen id is kept, and reusing one is a 409.
         if (body.id && events.has(body.id)) return send(res, 409, { error: "identifier already exists" });
         const ev = { ...body, id: body.id ?? `evt-${++counter}`, query: Object.fromEntries(url.searchParams) };

@@ -84,6 +84,11 @@ Deno.test("reconcileBooking - a missing event is created (the request that shoul
   assertEquals(result, { meet_link: "https://meet.example/created" });
 });
 
+Deno.test("reconcileBooking - a RECREATED event replaces the old Meet link (it belonged to the deleted event)", async () => {
+  const { api } = fakeApi(null);
+  assertEquals(await reconcileBooking({ ...booking, meet_link: "https://meet.example/old" }, api), { meet_link: "https://meet.example/created" });
+});
+
 Deno.test("reconcileBooking - an unreadable event is an error, never mistaken for a missing one", async () => {
   const { api, calls } = fakeApi(null, true);
   await assertRejects(() => reconcileBooking(booking, api));

@@ -3,6 +3,19 @@
 const GOOGLE_TOKEN_URL = Deno.env.get("GOOGLE_TOKEN_URL") ?? "https://oauth2.googleapis.com/token";
 const CALENDAR_API = Deno.env.get("GOOGLE_CALENDAR_API") ?? "https://www.googleapis.com/calendar/v3";
 
+// Every request to Google gives up after 15 seconds. The sync lease is 60 seconds, so a request from a
+// writer whose lease has lapsed cannot still be in flight and land after a newer writer's.
+const gfetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15_000) });
+
+export class GoogleApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "GoogleApiError";
+    this.status = status;
+  }
+}
+
 export class GoogleTokenError extends Error {
   constructor(message: string) {
     super(message);
@@ -12,7 +25,7 @@ export class GoogleTokenError extends Error {
 
 export async function getAccessToken(
   refreshToken: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ): Promise<string> {
   const response = await fetchImpl(GOOGLE_TOKEN_URL, {
     method: "POST",
@@ -39,7 +52,7 @@ export async function freeBusyQuery(
   calendarId: string,
   timeMin: string,
   timeMax: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ): Promise<Array<{ start: string; end: string }>> {
   const response = await fetchImpl(`${CALENDAR_API}/freeBusy`, {
     method: "POST",
@@ -65,7 +78,7 @@ export async function createCalendarEvent(
   accessToken: string,
   calendarId: string,
   event: Record<string, unknown>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ) {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=all`,
@@ -77,7 +90,7 @@ export async function createCalendarEvent(
   );
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(`Calendar event creation failed: ${JSON.stringify(data)}`);
+    throw new GoogleApiError(`Calendar event creation failed: ${JSON.stringify(data)}`, response.status);
   }
   return data;
 }
@@ -86,7 +99,7 @@ export async function getCalendarEvent(
   accessToken: string,
   calendarId: string,
   eventId: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ) {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}`,
@@ -105,7 +118,7 @@ export async function patchCalendarEvent(
   calendarId: string,
   eventId: string,
   patch: Record<string, unknown>,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ) {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}?sendUpdates=all`,
@@ -126,7 +139,7 @@ export async function deleteCalendarEvent(
   accessToken: string,
   calendarId: string,
   eventId: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = gfetch
 ): Promise<void> {
   const response = await fetchImpl(
     `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${eventId}?sendUpdates=all`,

@@ -81,19 +81,25 @@ Deno.serve(safe(async (req) => {
   // The DB update (source of truth) already committed and left the booking marked pending. If the
   // Calendar call fails the booking stays pending and the sync worker retries with the latest times,
   // so the student is told the reschedule worked but that the invite is still catching up.
+  // Only one writer may talk to Google for this booking at a time (otherwise an older write could
+  // land after a newer one). If someone else holds the lease the booking stays pending and the
+  // worker brings Google up to date with the latest times.
   let syncStatus = "pending";
-  try {
-    await patchCalendarEvent(accessToken, "primary", booking.google_event_id, {
-      start: { dateTime: new_start_time },
-      end: { dateTime: newEndTime },
-    });
-    // Stays pending (acknowledged = false) if the booking changed again meanwhile or still has no Meet link.
-    const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
-    if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
-    syncStatus = acked ? "synced" : "pending";
-  } catch (error) {
-    console.error(`Failed to patch calendar event for booking ${booking_id}; the sync worker will retry:`, error);
+  const { data: leased } = await admin.rpc("acquire_sync_lease", { p_booking: booking_id, p_seconds: 60 });
+  if (leased) {
+    try {
+      await patchCalendarEvent(accessToken, "primary", booking.google_event_id, {
+        start: { dateTime: new_start_time },
+        end: { dateTime: newEndTime },
+      });
+      // Stays pending (acknowledged = false) if the booking changed again meanwhile or still has no Meet link.
+      const { data: acked, error: ackError } = await admin.rpc("mark_booking_synced", { p_booking: booking_id, p_start: new_start_time, p_end: newEndTime, p_status: "confirmed" });
+      if (ackError) throw new Error(`Could not record the sync: ${ackError.message}`);
+      syncStatus = acked ? "synced" : "pending";
+    } catch (error) {
+      console.error(`Failed to patch calendar event for booking ${booking_id}; the sync worker will retry:`, error);
+      await admin.rpc("release_sync_lease", { p_booking: booking_id });
+    }
   }
-
   return json({ ok: true, sync_status: syncStatus });
 }));
