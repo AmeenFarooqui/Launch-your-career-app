@@ -13,20 +13,19 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 3. Cancelling is deliberate (cannot be done by accident) and the result is stated plainly.
 4. Losing the calendar connection is impossible to miss and fixable in one click.
 
-## 3. Direction (Restrained, familiar)
-- **Color:** the app's own palette, calmed. Page background `#F6F6F6`, cards white, text `#2D2F2F`, muted `#6C7075`, lines `#E7E7E7`. Purple `#8800DE` only for the one primary action per screen, links, and focus rings. No night-sky background, no gradients. Status colors: success `#006B0A` on light green tint, warning on a pale yellow tint, error `#D90429` on a pale red tint. Check every pair for AA contrast.
-- **Type:** system font stack, no web font (nothing to download, nothing sent to a third party). Fixed scale: 13 / 16 / 20 / 28. One weight step for headings. No display font in labels or buttons.
+## 3. Direction (committed color, familiar controls)
+- **Color (committed, not grey):** deep-purple header band `#5C0097`, lavender-tinted ground `#F4EEFB`, white cards with `#E1D3F0` lines, text `#2D2F2F`, muted `#5D6065`, primary action `#8800DE`. Warning tint `#FFF1B8` for the reconnect banner, success `#006B0A`, error `#B3001F`. Every text and background pair is checked for AA at build.
+- **Type:** system font stack, no web font (nothing to download, nothing sent to a third party). Fixed scale 13 / 16 / 20 / 28. One heading weight. No display font in labels or buttons.
 - **Shape:** 12px radius, 1px lines, one soft shadow level for cards. No clay depth, no pressed-button effects.
 - **Motion:** 150ms color and opacity changes only. No page-load animation. Respect `prefers-reduced-motion`.
 - **Voice:** plain sentences, short. Say what happened and what to do next.
-
 ## 4. Structure and screens (layout chosen by the owner: Simple agenda)
 
 **Layout decision:** the owner picked "Simple agenda" from three dealt structures (week grid, list and detail, simple agenda; seed reference `seed:247e6b21a2ac8495`). One column, sessions grouped by day.
 
 **Look (committed, not grey):** the impeccable skill's Operate rule says a grey screen with one accent is the category default, so the shell commits to color. Deep-purple header band (`#5C0097`), lavender-tinted ground (`#F4EEFB`), white cards, `#8800DE` for the primary action, warning tint for the reconnect banner. All text pairs checked for AA at build.
 
-**Signature move:** sessions are drawn with a bar sized to their real length (30, 60, 90 or 120 min), in three purple steps, always with the length written next to it so color is never the only signal. Everything else stays standard controls.
+**Signature move:** sessions are drawn with a bar sized to their real length (30, 60, 90 or 120 min), in four purple steps (one per length, so 120 min has its own darkest step), always with the length written next to it so color is never the only signal. Everything else stays standard controls.
 
 **Frame (all screens):** header with "Launch Your Career", "Counselor Portal", a status chip ("Awaiting approval" or "Approved") and Sign out. One centered column, about 760px. Messages and the reconnect banner sit under the header.
 
@@ -60,6 +59,7 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - Plain HTML, CSS and JS. No framework, no build, no CDN fonts or icon packs (inline SVG for the few icons). Tokens as CSS variables at the top of `style.css`.
 - Works from 360px wide up. Touch targets at least 44px. Visible focus rings. Labels tied to inputs. Color is never the only signal.
 - **Student privacy:** no student or guardian email or phone anywhere; only the name the student typed (placeholder "A student" if missing).
+- **Build traps (Join link migration):** Postgres `create or replace` cannot change a function's returned columns, so the new migration must `drop function public.counselor_upcoming_sessions()`, recreate it with `meet_link`, and repeat the `revoke` and `grant` lines. `supabase/tests/db/11_counselor_portal.sql` asserts exactly four columns and must change to five. `bookings.meet_link` is nullable and stays empty while calendar sync is pending, so the row hides Join when it is null. Applying the migration to staging is a separate remote push and needs the owner's OK. Spec edits (FR-009, SC-004, `data-model.md Session row`) come before any code. New tasks for the migration, the day-grouping function, the inline two-step cancel (replacing `confirm()`) and the restyle go into `tasks.md` at build start (T033 onward, citing this brief).
 - Persisting this brief: the impeccable skill reads surface briefs only from `.impeccable/surfaces/` in a format it writes itself, so this file is not picked up automatically. At build time, save the confirmed brief through the skill rather than hand-building that file.
 - Logic stays in `lib.mjs`. `app.js` changes are limited to rendering and the inline confirm; no change to backend calls.
 
@@ -68,11 +68,14 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 2. **Meet link: add it.** Each session row gets a Join link. This needs a NEW migration file (the portal migration is already applied to staging and must not be edited) that adds the link to the `counselor_upcoming_sessions()` result, a test in the db suite, and edits to FR-009 and SC-004 in spec.md and to `data-model.md Session row`. The link is a counselor-only convenience: it is not student contact detail.
 3. **Student name: shown as typed for now.** `student_name` is free text (app spec FR-006a), so a "first name only" rule belongs in the student app spec (for example, ask for a first name at entry). Open item for app spec 002, not for the portal.
 4. **No "Copy Monday to all weekdays".** Visual and structural changes only; no new form behavior.
-## 7. How it will be checked (one batch, not a loop)
-- Build everything, then one detector run (`detect.mjs`) and one browser pass at desktop and 390px wide, fix in one batch, one confirming pass.
-- Run the `web-design-guidelines` review on the three files.
-- Keep `node --test counselor-portal/lib.test.mjs` green.
-- The real sign-in and photo upload still need the staging walkthrough.
-
+5. **OPEN: where do DESIGN.md and PRODUCT.md go?** The repo-root PRODUCT.md describes the student game app only. A root DESIGN.md for the calm portal would be picked up the next time the skill runs on the Expo app. The skill supports a separate `PRODUCT.md` inside a sub-folder (a child record). Recommended: a new `counselor-portal/PRODUCT.md` (counselor audience, web, calm), with the portal's DESIGN.md beside it. Needs the owner's yes before it is created.
+## 7. How it will be checked (impeccable 4.13.16)
+- At build start, write the direction contract with `impeccable surface-brief write counselor-portal/index.html <body-file>`. FORM line: "dealt index 1 of 5,4,1, seed:247e6b21a2ac8495" (no ranked list was written before the deal, so none is invented now).
+- Build everything, then one capture pass: `impeccable first-viewport counselor-portal/index.html --thesis <selector> --action <selector> --capture .impeccable/review` (desktop and mobile), driving the real states: empty, loading, error, banner on, cancel confirm open, long names.
+- One `impeccable detect --json` run on the changed files, unless the design hook already reported them.
+- The `impeccable-finish-reviewer` agent returns one of `ship`, `fix`, `rebuild` or `recapture`; act on that word, one fix round, report open findings as they are.
+- The `impeccable-documenter` agent then writes DESIGN.md. Where it goes is an owner decision (see section 6, item 5).
+- Also run the `web-design-guidelines` review on the three files, and keep `node --test counselor-portal/lib.test.mjs` and `node supabase/tests/db/run.mjs` green.
+- The real sign-in and photo upload need the staging walkthrough; the owner runs the profile Save test BEFORE the restyle starts, so any bug is traced to the current code.
 ## 8. Out of scope
 Dark mode, a sidebar or tabs, a calendar grid, notifications, and any redesign of the student app.
