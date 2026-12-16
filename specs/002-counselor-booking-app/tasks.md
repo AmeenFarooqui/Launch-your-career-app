@@ -33,7 +33,7 @@ description: "Task list for Counselor Booking in the Student App"
 - [ ] T003 Implement in `lib/bookings.js` the `BookingError { message, code, status }` class and `invokeOrThrow(name, body)` that reads the real message and code from the response body via `error.context` ([contracts/bookings-module.md](./contracts/bookings-module.md), research decision 2)
 - [ ] T004 [P] Write tests in `lib/bookings.test.js` for `invokeOrThrow`: JSON body with code, non-JSON body, network failure, success passthrough (mock `./supabase`)
 - [ ] T005 [P] Implement `isDistinctGuardianEmail` (trimmed, case-insensitive) in `lib/bookings.js` with tests in `lib/bookings.test.js`, citing `data-model.md Student profile.email` and `data-model.md Student profile.guardian_email`
-- [ ] T006 Check whether `create-booking` returns `sync_status`; if not, add it in `supabase/functions/create-booking/index.ts` and extend `supabase/tests/e2e/booking.test.mjs` to assert it (contracts/backend-calls.md gap)
+- [ ] T006 `create-booking` already returns `sync_status` (it returns the full booking row, `index.ts` line 169); only extend `supabase/tests/e2e/booking.test.mjs` to assert it (contracts/backend-calls.md gap, code change not needed)
 - [ ] T007 [P] Add a shared error and empty-state component or helper in `components/screens/` reusing `Screen` and `constants/theme.js`, used by every new screen (FR-004, FR-005, FR-019)
 
 **Checkpoint**: wrapper foundation tested, create-booking contract confirmed.
@@ -125,7 +125,7 @@ Done before push because it closes a known safety gap (guardian email now stored
 
 **Independent Test**: Delete an account with an upcoming booking; booking cancelled, no contact details remain, app starts fresh (SC-006).
 
-- [ ] T038 [US7] Create migration `supabase/migrations/<timestamp>_delete_account.sql`: routine that cancels the student's upcoming confirmed bookings with sync queued, clears `data-model.md Student profile.email`, `Student profile.guardian_email`, `Student profile.push_token` and `Student profile.name`, removes challenge and verification rows; first confirm it fits `20261208160000_bookings_keep_history.sql` so past bookings survive without contact data (research decision 10)
+- [ ] T038 [US7] Create migration `supabase/migrations/<timestamp>_delete_account.sql`: routine that cancels the student's upcoming confirmed bookings with sync queued, clears `data-model.md Student profile.email`, `Student profile.guardian_email`, `Student profile.push_token` and `Student profile.name`, removes challenge and verification rows; it fits `20261208160000_bookings_keep_history.sql` (checked: deleting the profile sets `bookings.student_id` to null), so past bookings survive without contact data (research decision 10)
 - [ ] T039 [US7] Implement `supabase/functions/delete-account/index.ts` per contracts/backend-calls.md: run the routine, delete the auth identity, return `{ ok, cancelled }`; any failure returns an error and never reports success
 - [ ] T040 [US7] Add DB and e2e tests: upcoming cancelled, contact details gone, past bookings kept without contact data, a failure leaves the account intact; run them (PowerShell)
 - [ ] T041 [US7] Implement `deleteAccount` in `lib/bookings.js` with tests; then update `components/screens/SettingsScreen.jsx`: Log Out warns and requires confirmation for anonymous accounts, Delete Account confirms then signs out and clears local state, and the button is shown only when the build flag `EXPO_PUBLIC_ENABLE_DELETE` is on (set it only once the function is deployed)
