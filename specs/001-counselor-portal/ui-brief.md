@@ -68,13 +68,13 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 2. **Meet link: add it.** Each session row gets a Join link. This needs a NEW migration file (the portal migration is already applied to staging and must not be edited) that adds the link to the `counselor_upcoming_sessions()` result, a test in the db suite, and edits to FR-009 and SC-004 in spec.md and to `data-model.md Session row`. The link is a counselor-only convenience: it is not student contact detail.
 3. **Student name: shown as typed for now.** `student_name` is free text (app spec FR-006a), so a "first name only" rule belongs in the student app spec (for example, ask for a first name at entry). Open item for app spec 002, not for the portal.
 4. **No "Copy Monday to all weekdays".** Visual and structural changes only; no new form behavior.
-5. **OPEN: where do DESIGN.md and PRODUCT.md go?** The repo-root PRODUCT.md describes the student game app only. A root DESIGN.md for the calm portal would be picked up the next time the skill runs on the Expo app. The skill supports a separate `PRODUCT.md` inside a sub-folder (a child record). Recommended: a new `counselor-portal/PRODUCT.md` (counselor audience, web, calm), with the portal's DESIGN.md beside it. Needs the owner's yes before it is created.
+5. **Design notes live separately (confirmed).** A new `counselor-portal/PRODUCT.md` (counselors, web, calm) with the portal's own DESIGN.md beside it, created at build start through the skill's `init`. The repo-root PRODUCT.md stays the student app's. Build order: the owner runs the profile Save test first, then the build starts.
 ## 7. How it will be checked (impeccable 4.13.16)
 - At build start, write the direction contract with `impeccable surface-brief write counselor-portal/index.html <body-file>`. FORM line: "dealt index 1 of 5,4,1, seed:247e6b21a2ac8495" (no ranked list was written before the deal, so none is invented now).
 - Build everything, then one capture pass: `impeccable first-viewport counselor-portal/index.html --thesis <selector> --action <selector> --capture .impeccable/review` (desktop and mobile), driving the real states: empty, loading, error, banner on, cancel confirm open, long names.
 - One `impeccable detect --json` run on the changed files, unless the design hook already reported them.
 - The `impeccable-finish-reviewer` agent returns one of `ship`, `fix`, `rebuild` or `recapture`; act on that word, one fix round, report open findings as they are.
-- The `impeccable-documenter` agent then writes DESIGN.md. Where it goes is an owner decision (see section 6, item 5).
+- The `impeccable-documenter` agent then writes DESIGN.md. It goes in `counselor-portal/` (section 6, item 5).
 - Also run the `web-design-guidelines` review on the three files, and keep `node --test counselor-portal/lib.test.mjs` and `node supabase/tests/db/run.mjs` green.
 - The real sign-in and photo upload need the staging walkthrough; the owner runs the profile Save test BEFORE the restyle starts, so any bug is traced to the current code.
 ## 8. Out of scope
