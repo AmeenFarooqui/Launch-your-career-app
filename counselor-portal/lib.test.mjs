@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
-  collectDurations, validatePhoto, formatSession, canCancel, syncMessage,
+  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay,
 } from "./public/lib.mjs";
 
 const full = {
@@ -115,4 +115,45 @@ test("canCancel matches the server: strictly more than an hour ahead", () => {
 test("syncMessage", () => {
   assert.match(syncMessage("synced"), /removed/);
   assert.match(syncMessage("pending"), /catching up/);
+});
+
+const at = (iso) => ({ start_time: iso, end_time: iso, student_name: "S" });
+
+test("groupByDay labels Today, Tomorrow and later days in the counselor's zone, in start order", () => {
+  const now = Date.parse("2026-12-16T18:00:00Z"); // 12:00 in Chicago
+  const groups = groupByDay([at("2026-12-19T20:00:00Z"), at("2026-12-17T16:00:00Z"), at("2026-12-16T21:00:00Z"), at("2026-12-17T20:00:00Z")], "America/Chicago", now);
+  assert.deepEqual(groups.map((g) => g.label), ["Today", "Tomorrow", "Sat, Dec 19"]);
+  assert.deepEqual(groups.map((g) => g.sessions.length), [1, 2, 1]);
+  assert.equal(groups[1].sessions[0].start_time, "2026-12-17T16:00:00Z"); // earlier one first
+});
+
+test("groupByDay: a late-evening session belongs to the counselor's day, not the UTC day", () => {
+  // 02:30 UTC on Dec 17 is 8:30 pm on Dec 16 in Chicago, so it is still Today there.
+  const now = Date.parse("2026-12-16T18:00:00Z");
+  const g = groupByDay([at("2026-12-17T02:30:00Z")], "America/Chicago", now);
+  assert.equal(g[0].label, "Today");
+  assert.equal(g[0].key, "2026-12-16");
+});
+
+test("groupByDay: the same instants group differently for a counselor in another zone", () => {
+  // now = Dec 16 18:00Z. Session at Dec 17 10:00Z:
+  //   Chicago: now is Dec 16 noon, session is Dec 17 4 am, so Tomorrow.
+  //   Tokyo:   now is Dec 17 3 am, session is Dec 17 7 pm, so Today.
+  const now = Date.parse("2026-12-16T18:00:00Z");
+  const s = [at("2026-12-17T10:00:00Z")];
+  assert.equal(groupByDay(s, "America/Chicago", now)[0].label, "Tomorrow");
+  assert.equal(groupByDay(s, "Asia/Tokyo", now)[0].label, "Today");
+});
+test("groupByDay: Tomorrow is the next calendar day across a DST change", () => {
+  // US spring forward is 2026-03-08. Now: Mar 7 11 pm Chicago (05:00Z Mar 8 is still CST, 23:00 CST Mar 7 = 05:00Z).
+  const now = Date.parse("2026-03-08T05:00:00Z");
+  const g = groupByDay([at("2026-03-08T15:00:00Z")], "America/Chicago", now); // 10:00 CDT Mar 8
+  assert.equal(g[0].label, "Tomorrow");
+});
+
+test("groupByDay returns no groups for no sessions and does not change its input", () => {
+  assert.deepEqual(groupByDay([], "UTC", Date.now()), []);
+  const input = [at("2026-12-18T10:00:00Z"), at("2026-12-17T10:00:00Z")];
+  groupByDay(input, "UTC", Date.parse("2026-12-16T00:00:00Z"));
+  assert.equal(input[0].start_time, "2026-12-18T10:00:00Z");
 });

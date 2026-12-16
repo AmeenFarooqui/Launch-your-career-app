@@ -88,6 +88,34 @@ export function formatSession(session, tz) {
   return { when, length: `${minutes} min`, student: hasText(session.student_name) ? session.student_name.trim() : "A student" };
 }
 
+// The calendar day of an instant in a given time zone, as "YYYY-MM-DD". Never uses the browser's zone.
+function dayKey(ms, tz) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+}
+
+// Sessions grouped by calendar day in the counselor's saved time zone, in start order:
+// [{ key: "2026-12-16", label: "Today" | "Tomorrow" | "Thu, Dec 19", sessions: [...] }]
+export function groupByDay(sessions, tz, nowMs) {
+  const today = dayKey(nowMs, tz);
+  // "Tomorrow" is the next calendar day, not now + 24h (a DST change day has 23 or 25 hours).
+  const [y, m, d] = today.split("-").map(Number);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const groups = [];
+  const sorted = [...sessions].sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+  for (const s of sorted) {
+    const ms = new Date(s.start_time).getTime();
+    const key = dayKey(ms, tz);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      const label = key === today ? "Today" : key === tomorrow ? "Tomorrow"
+        : new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(ms);
+      group = { key, label, sessions: [] };
+      groups.push(group);
+    }
+    group.sessions.push(s);
+  }
+  return groups;
+}
 // Mirrors the server rule for a nicer button only; the server stays the authority.
 export function canCancel(startIso, nowMs) {
   const diff = new Date(startIso).getTime() - nowMs;
