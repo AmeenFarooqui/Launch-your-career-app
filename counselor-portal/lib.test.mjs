@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
   collectDurations, validatePhoto, formatSession, canCancel, syncMessage,
-} from "./lib.mjs";
+} from "./public/lib.mjs";
 
 const full = {
   name: "Pat", bio: "Hi", timezone: "America/Chicago",

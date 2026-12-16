@@ -5,7 +5,7 @@ A static site (plain HTML, CSS and JavaScript, no build step). Counselors sign i
 ## Run it locally
 
 1. `npx supabase start` (PowerShell), then `npx supabase db reset` so the portal migration is applied.
-2. Serve this folder, for example `npx serve counselor-portal -l 3000` (or any static server). Open `http://localhost:3000`.
+2. Serve the `public` folder, for example `npx serve counselor-portal/public -l 3000` (or any static server). Open `http://localhost:3000`.
 3. `config.js` already points at the local stack.
 
 Google sign-in needs the setup below, so locally you can mostly check the screens; the full flow is run against staging.
@@ -25,7 +25,7 @@ The portal signs in through Supabase's Google provider. It must use the SAME Goo
 
 ## Deploy (no build)
 
-Netlify or Vercel: publish the `counselor-portal` folder as-is. Before deploying, put the project's URL and publishable key in `config.js` (never the secret key).
+Netlify or Vercel: publish ONLY the `counselor-portal/public` folder (set it as the publish directory), never the whole `counselor-portal` folder, which also holds design notes. Before deploying, put the project's URL and publishable key in `public/config.js` (never the secret key).
 
 ## Staging checks
 

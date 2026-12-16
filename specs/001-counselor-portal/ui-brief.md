@@ -71,8 +71,8 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 4. **No "Copy Monday to all weekdays".** Visual and structural changes only; no new form behavior.
 5. **Design notes live separately (confirmed).** A new `counselor-portal/PRODUCT.md` (counselors, web, calm) with the portal's own DESIGN.md beside it, created at build start through the skill's `init`. The repo-root PRODUCT.md stays the student app's. Build order: the owner runs the profile Save test first, then the build starts.
 ## 7. How it will be checked (impeccable 4.13.16)
-- At build start, write the direction contract with `impeccable surface-brief write counselor-portal/index.html <body-file>`. FORM line: "dealt index 1 of 5,4,1, seed:247e6b21a2ac8495" (no ranked list was written before the deal, so none is invented now).
-- Build everything, then one capture pass: `impeccable first-viewport counselor-portal/index.html --thesis <selector> --action <selector> --capture .impeccable/review` (desktop and mobile), driving the real states: empty, loading, error, banner on, cancel confirm open, long names.
+- At build start, write the direction contract with `impeccable surface-brief write counselor-portal/public/index.html <body-file>`. FORM line: "dealt index 1 of 5,4,1, seed:247e6b21a2ac8495" (no ranked list was written before the deal, so none is invented now).
+- Build everything, then one capture pass: `impeccable first-viewport counselor-portal/public/index.html --thesis <selector> --action <selector> --capture .impeccable/review` (desktop and mobile), driving the real states: empty, loading, error, banner on, cancel confirm open, long names.
 - One `impeccable detect --json` run on the changed files, unless the design hook already reported them.
 - The `impeccable-finish-reviewer` agent returns one of `ship`, `fix`, `rebuild` or `recapture`; act on that word, one fix round, report open findings as they are.
 - The `impeccable-documenter` agent then writes DESIGN.md. It goes in `counselor-portal/` (section 6, item 5).

@@ -16,7 +16,7 @@ node supabase/tests/db/run.mjs
 Expect: bucket exists with 2 MB and image-only limits; a counselor cannot write outside their own folder; `counselor_upcoming_sessions()` returns only the caller's confirmed future sessions and only `id`, times and name; a counselor cannot set `approved` on themselves. See [contracts/backend-calls.md](./contracts/backend-calls.md).
 
 ## 3. Run the page locally
-Serve `counselor-portal/` with any static server (for example `npx serve counselor-portal`). Put the local Supabase URL and anon key in `config.js`.
+Serve `counselor-portal/public/` with any static server (for example `npx serve counselor-portal/public`). Put the local Supabase URL and anon key in `public/config.js`.
 
 ## 4. Manual flow (real Google, staging project)
 Prerequisites: staging Supabase project with the Google provider enabled using the same OAuth client as the function secrets; the Supabase auth callback (`https://vegbgkgrqiwjnuaovjye.supabase.co/auth/v1/callback`) added to that Google client; the portal URL in the Supabase Auth redirect allow-list; a test Google account (on the OAuth client's Test users list). See tasks T010a.

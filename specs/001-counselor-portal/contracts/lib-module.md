@@ -1,4 +1,4 @@
-# Contract: `counselor-portal/lib.mjs`
+# Contract: `counselor-portal/public/lib.mjs`
 
 Pure functions, no DOM, no network, no imports. Each is covered by `lib.test.mjs`.
 

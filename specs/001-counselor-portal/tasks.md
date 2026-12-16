@@ -23,9 +23,9 @@ description: "Task list for the Counselor Portal"
 ## Phase 1: Setup
 
 - [x] T001 Create `counselor-portal/` with empty `index.html`, `style.css`, `config.js`, `app.js`, `lib.mjs`, `lib.test.mjs`, `README.md` per plan.md
-- [x] T002 [P] Write `counselor-portal/index.html` shell with three view containers (`login-view`, `onboarding-view`, `dashboard-view`), a banner area for reconnect and messages, and a module script tag for `app.js`
-- [x] T003 [P] Write `counselor-portal/style.css` with a simple responsive layout that is usable at phone width (FR-018)
-- [x] T004 [P] Write `counselor-portal/config.js` exporting the Supabase URL and anon key (public values), with local-stack defaults and a comment on where staging values go
+- [x] T002 [P] Write `counselor-portal/public/index.html` shell with three view containers (`login-view`, `onboarding-view`, `dashboard-view`), a banner area for reconnect and messages, and a module script tag for `app.js`
+- [x] T003 [P] Write `counselor-portal/public/style.css` with a simple responsive layout that is usable at phone width (FR-018)
+- [x] T004 [P] Write `counselor-portal/public/config.js` exporting the Supabase URL and anon key (public values), with local-stack defaults and a comment on where staging values go
 
 ---
 
@@ -35,8 +35,8 @@ description: "Task list for the Counselor Portal"
 - [x] T005a In the same migration add check constraints to `counselors` that allow the empty starting row (`save-calendar-token` creates it with only an id, so `name`, `bio`, `allowed_durations` and `working_hours` start empty) and only constrain what is present: name and bio length when set per `data-model.md Counselor.name` and `Counselor.bio`; `Counselor.allowed_durations` stays a subset of 30, 60, 90, 120 (already in the earlier migration, do not duplicate); no database check on `Counselor.working_hours` (the backend, the e2e fixtures and existing counselors use all seven days, so Monday to Friday is a form rule only). Completeness (at least one day, at least one length) stays a form rule and an operator check before approval. First check existing counselor rows so the constraints do not fail on current data (use NOT VALID then validate if needed)
 - [x] T006 [P] Write database test `supabase/tests/db/counselor_portal.sql` (follow the existing runner pattern in `supabase/tests/db/run.mjs`): bucket limits, folder-scoped writes, session function returns only the caller's confirmed future rows and only the four columns, each constraint from T005a rejects a violating row (name or bio too long) and a brand-new row with only an id is still accepted; a counselor cannot set `data-model.md Counselor.approved` or `Counselor.calendar_connected` on their own row
 - [x] T007 Run `npx supabase db reset` and `node supabase/tests/db/run.mjs`; fix the migration until green (PowerShell, not Bash)
-- [x] T008 Implement in `counselor-portal/app.js` the Supabase client setup (supabase-js 2.116.0 from the CDN as an ES module), a `showView(name)` helper, a `showMessage(text, kind)` helper, and an `invokeError(error)` helper that reads the real message from the response body
-- [x] T009 [P] Implement `portalState`, `isOnboardingComplete` in `counselor-portal/lib.mjs` per [contracts/lib-module.md](./contracts/lib-module.md) and `data-model.md Counselor` (onboarding-complete rule and derived states (no removed state; a removed counselor shows as awaiting approval))
+- [x] T008 Implement in `counselor-portal/public/app.js` the Supabase client setup (supabase-js 2.116.0 from the CDN as an ES module), a `showView(name)` helper, a `showMessage(text, kind)` helper, and an `invokeError(error)` helper that reads the real message from the response body
+- [x] T009 [P] Implement `portalState`, `isOnboardingComplete` in `counselor-portal/public/lib.mjs` per [contracts/lib-module.md](./contracts/lib-module.md) and `data-model.md Counselor` (onboarding-complete rule and derived states (no removed state; a removed counselor shows as awaiting approval))
 - [x] T010 [P] Write tests for `portalState` and `isOnboardingComplete` in `counselor-portal/lib.test.mjs` covering every state
 
 **Checkpoint**: migration applied and tested, shell loads, state logic tested.
@@ -50,10 +50,10 @@ description: "Task list for the Counselor Portal"
 **Independent Test**: Sign in with a fresh Google account; counselor is recognized, shows connected, and lands on the setup form (quickstart steps 1 and 2).
 
 - [ ] T010a [US1] User step (dashboard and console, needs your logins): in the Supabase dashboard enable the Google provider using the SAME Google client ID and secret already stored as the function secrets (a refresh token works only with the client that issued it, and `save-calendar-token` checks it against `GOOGLE_CLIENT_ID`, so a second client would get a 400); add `https://vegbgkgrqiwjnuaovjye.supabase.co/auth/v1/callback` as an authorized redirect URI on that Google client (it currently lists only `http://127.0.0.1:53682`); add the portal's local and staging URLs to the Supabase Auth redirect allow-list. Do this before the US1 checkpoint.
-- [x] T011 [US1] Implement the Sign in button in `counselor-portal/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002) *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
+- [x] T011 [US1] Implement the Sign in button in `counselor-portal/public/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002) *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
 - [ ] T012 [US1] After the redirect, read the provider refresh token once, post it to `save-calendar-token`, drop it, and handle 400 (not granted or missing `openid`) with the "Calendar access was not granted" message and no connected state (FR-003) *(2026-12-16: token drop verified in a browser, the stored login holds no provider_refresh_token; still to run: the declined-permission 400 message, quickstart step 2)*
 - [x] T013 [US1] Load the counselor row, compute `portalState`, and route to login, onboarding, or dashboard; send an expired session back to sign-in (spec edge case) *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
-- [x] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/app.js` and `index.html` (FR-016) *(verified 2026-12-16 in a browser against staging: header shows Awaiting approval; Edit profile refills the saved values)*
+- [x] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/public/app.js` and `index.html` (FR-016) *(verified 2026-12-16 in a browser against staging: header shows Awaiting approval; Edit profile refills the saved values)*
 
 **Checkpoint**: sign-in works end to end against staging (manual).
 
@@ -65,10 +65,10 @@ description: "Task list for the Counselor Portal"
 
 **Independent Test**: Valid submit saves the profile; each invalid case in quickstart step 3 is refused.
 
-- [x] T015 [P] [US2] Implement `serializeWorkingHours`, `deserializeWorkingHours`, `collectDurations`, `validatePhoto` in `counselor-portal/lib.mjs` per contracts/lib-module.md, using `data-model.md Counselor.working_hours`, `Counselor.allowed_durations`, `Counselor.photo_url`; the form offers `mon` to `fri` only; the stored shape is `{ mon: [["HH:MM","HH:MM"], ...], ... }`, a list of start/end pairs per day, as `supabase/functions/_shared/availability.ts` reads it (checked); days that already hold more than one range are shown read-only and saved unchanged; no backend change
+- [x] T015 [P] [US2] Implement `serializeWorkingHours`, `deserializeWorkingHours`, `collectDurations`, `validatePhoto` in `counselor-portal/public/lib.mjs` per contracts/lib-module.md, using `data-model.md Counselor.working_hours`, `Counselor.allowed_durations`, `Counselor.photo_url`; the form offers `mon` to `fri` only; the stored shape is `{ mon: [["HH:MM","HH:MM"], ...], ... }`, a list of start/end pairs per day, as `supabase/functions/_shared/availability.ts` reads it (checked); days that already hold more than one range are shown read-only and saved unchanged; no backend change
 - [x] T016 [P] [US2] Write tests in `counselor-portal/lib.test.mjs`: reversed hours, no day set, no length, bad photo type, oversize photo, round trip of working hours
-- [x] T017 [US2] Build the onboarding form markup in `counselor-portal/index.html`: name, bio, photo input, timezone select, a row per weekday Monday to Friday, four length checkboxes; limits per `data-model.md Counselor.name`, `Counselor.bio`, `Counselor.timezone` *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
-- [x] T018 [US2] Implement photo upload to `<uid>/<filename>` and form submit in `counselor-portal/app.js`; the update must never send `approved` or `calendar_connected` (FR-007); show the database's reason on refusal *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
+- [x] T017 [US2] Build the onboarding form markup in `counselor-portal/public/index.html`: name, bio, photo input, timezone select, a row per weekday Monday to Friday, four length checkboxes; limits per `data-model.md Counselor.name`, `Counselor.bio`, `Counselor.timezone` *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
+- [x] T018 [US2] Implement photo upload to `<uid>/<filename>` and form submit in `counselor-portal/public/app.js`; the update must never send `approved` or `calendar_connected` (FR-007); show the database's reason on refusal *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
 - [x] T019 [US2] Pre-fill the form for returning counselors and allow editing (FR-008); after a first save show "awaiting approval" *(verified 2026-12-16 in a browser against staging: header shows Awaiting approval; Edit profile refills the saved values)*
 
 **Checkpoint**: setup works; bookable only after the operator flips approval.
@@ -81,9 +81,9 @@ description: "Task list for the Counselor Portal"
 
 **Independent Test**: Seed confirmed, cancelled and past bookings; only upcoming confirmed show, in order, student name only (quickstart step 5).
 
-- [x] T020 [P] [US3] Implement `formatSession` in `counselor-portal/lib.mjs` per contracts/lib-module.md (counselor timezone, placeholder name)
+- [x] T020 [P] [US3] Implement `formatSession` in `counselor-portal/public/lib.mjs` per contracts/lib-module.md (counselor timezone, placeholder name)
 - [x] T021 [P] [US3] Write tests for `formatSession` in `counselor-portal/lib.test.mjs` (DST day, missing name)
-- [ ] T022 [US3] Add the sessions list markup to `counselor-portal/index.html` and render it from `rpc("counselor_upcoming_sessions")` in `counselor-portal/app.js`, with an empty state and a load-error state (FR-009, FR-010) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T022 [US3] Add the sessions list markup to `counselor-portal/public/index.html` and render it from `rpc("counselor_upcoming_sessions")` in `counselor-portal/public/app.js`, with an empty state and a load-error state (FR-009, FR-010) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 ---
 
@@ -93,9 +93,9 @@ description: "Task list for the Counselor Portal"
 
 **Independent Test**: Cancel a seeded session more than an hour out; it leaves the list and the student sees it cancelled (quickstart steps 6 and 7).
 
-- [x] T023 [P] [US4] Implement `canCancel` and `syncMessage` in `counselor-portal/lib.mjs` per contracts/lib-module.md
+- [x] T023 [P] [US4] Implement `canCancel` and `syncMessage` in `counselor-portal/public/lib.mjs` per contracts/lib-module.md
 - [x] T024 [P] [US4] Write tests for `canCancel` (past, under 1 hour, exactly 1 hour, far future) and `syncMessage` in `counselor-portal/lib.test.mjs`
-- [ ] T025 [US4] Add a Cancel button and a confirm/dismiss prompt per row in `counselor-portal/app.js`; call `cancel-booking`; on 200 show `syncMessage`, on 4xx show the server's reason and keep the row, on network or 5xx show "Could not confirm" and refresh the list (FR-011 to FR-014) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T025 [US4] Add a Cancel button and a confirm/dismiss prompt per row in `counselor-portal/public/app.js`; call `cancel-booking`; on 200 show `syncMessage`, on 4xx show the server's reason and keep the row, on network or 5xx show "Could not confirm" and refresh the list (FR-011 to FR-014) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 - [ ] T026 [US4] Disable the button while the request runs and refresh the list from the server after any result, so a second tab cannot show a stale cancellable row (spec edge case) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 ---

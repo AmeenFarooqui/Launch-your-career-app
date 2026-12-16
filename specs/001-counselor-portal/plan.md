@@ -50,7 +50,11 @@ specs/001-counselor-portal/
 
 ```text
 counselor-portal/
-├── index.html           # three view containers: login, onboarding, dashboard
+├── PRODUCT.md           # product notes for design work (not published)
+├── README.md
+├── lib.test.mjs         # node:test for public/lib.mjs (not published)
+└── public/              # the ONLY folder that gets deployed
+    ├── index.html           # three view containers: login, onboarding, dashboard
 ├── style.css
 ├── config.js            # Supabase URL and anon key (public values)
 ├── app.js               # DOM glue, auth, calls to the backend
@@ -63,7 +67,7 @@ supabase/
 └── tests/db/counselor_portal.sql   # follows existing db test runner pattern
 ```
 
-**Structure Decision**: One static folder at the repo root, separate from the Expo app, plus one migration. `lib.mjs` holds every branch that is not DOM glue so it can be tested without a browser.
+**Structure Decision**: One static folder at the repo root (deploy only its `public/` subfolder, so design notes and review files never get published), separate from the Expo app, plus one migration. `lib.mjs` holds every branch that is not DOM glue so it can be tested without a browser.
 
 ## Complexity Tracking
 
