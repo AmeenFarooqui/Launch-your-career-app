@@ -25,7 +25,7 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 
 **A. Sign in / connect calendar** (signed-out and needs-calendar)
 - One card: heading, two sentences of why, one primary button "Continue with Google".
-- A "What you are allowing" list in plain words: add and remove events on your calendar, see when you are busy, nothing else. And: "Student contact details are never shown in this portal."
+- A "What Google will ask you to allow" list that matches Google's own consent screen, not softer: see your basic identity, view and edit events on your calendars, and see when you are free or busy. Then one line on what we do with it: add session events with a Meet link, remove cancelled ones, and avoid double-booking. The exact wording must be copied from the live Google consent screen during the staging walkthrough, not written from memory. Also: "Student contact details are never shown in this portal."
 - The needs-calendar variant says "Connect your calendar" and explains that signing in again with all boxes ticked is required.
 
 **B. Profile setup** (needs-setup, and "Edit my profile")
@@ -36,8 +36,8 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - After the first save: a calm confirmation panel, "Saved. An administrator will approve your profile. You will be bookable once approved."
 
 **C. Dashboard** (awaiting-approval and active)
-- Heading "Upcoming sessions". Sessions grouped by day ("Today", "Tomorrow", then "Thu, Dec 18"). Each row: time range in the counselor's time zone, student name, length, and a Cancel button.
-- **Cancel is two-step, inline:** clicking Cancel turns the row's button into "Cancel this session?" with "Yes, cancel" and "Keep". No browser pop-up dialog. After success the row collapses and a message says whether the calendar update is done or still catching up.
+- Heading "Upcoming sessions". Sessions grouped by day ("Today", "Tomorrow", then "Thu, Dec 18"). The day is worked out in the counselor's saved time zone, never the browser's, so a counselor travelling still sees the right "Today". This is new logic: a tested function in `lib.mjs`, with tests for a session near midnight and a viewer in a different zone. Each row: time range in the counselor's time zone, student name, length, and a Cancel button.
+- **Cancel is two-step, inline:** clicking Cancel turns the row's button into "Cancel this session?" with "Yes, cancel" and "Keep". No browser pop-up dialog. When it turns into the question, keyboard focus moves to "Keep" (the safe choice) and the change is announced to screen readers. After success the row collapses and a message says whether the calendar update is done or still catching up.
 - A session under an hour away (or started) keeps a disabled Cancel with the reason written next to it in text, not hidden in a tooltip (phones have no hover).
 - **Empty state, by state:** awaiting approval says "Students can book you once an administrator approves your profile." Active says "No upcoming sessions. New bookings appear here."
 - Loading shows grey skeleton rows. A load error shows a message with a Try again button.
@@ -47,12 +47,13 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - Full column width under the top bar, warning tint, an icon, one sentence ("Your calendar is disconnected, so students cannot book you."), and a real Reconnect button. Stays until the row shows connected.
 
 **E. Messages**
-- One message area with a live region (read by screen readers). Success messages clear after 8 seconds. Error messages stay until dismissed or replaced.
+- One message area with a live region (read by screen readers). Messages do not time out: a screen-reader user can miss one, and "the calendar update is still catching up" is worth keeping visible. A message clears on the counselor's next action, and errors also have a Dismiss button.
 
 ## 5. Constraints
 - Plain HTML, CSS and JS. No framework, no build, no CDN fonts or icon packs (inline SVG for the few icons). Tokens as CSS variables at the top of `style.css`.
 - Works from 360px wide up. Touch targets at least 44px. Visible focus rings. Labels tied to inputs. Color is never the only signal.
 - **Student privacy:** no student or guardian email or phone anywhere; only the name the student typed (placeholder "A student" if missing).
+- Persisting this brief: the impeccable skill reads surface briefs only from `.impeccable/surfaces/` in a format it writes itself, so this file is not picked up automatically. At build time, save the confirmed brief through the skill rather than hand-building that file.
 - Logic stays in `lib.mjs`. `app.js` changes are limited to rendering and the inline confirm; no change to backend calls.
 
 ## 6. Open decisions (need a human answer, builder must not guess)
