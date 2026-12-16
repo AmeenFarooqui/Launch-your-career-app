@@ -3,7 +3,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import {
   portalState, serializeWorkingHours, deserializeWorkingHours, collectDurations,
-  validatePhoto, formatSession, canCancel, syncMessage, progressSteps, DAY_LABELS,
+  validatePhoto, formatSession, canCancel, syncMessage, progressSteps, groupByDay, lengthStep, joinUrl, DAY_LABELS,
 } from "./lib.mjs";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -211,49 +211,126 @@ async function saveProfile(event) {
 }
 
 // ---------- sessions ----------
-async function loadSessions() {
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function showSkeletons() {
+  const list = $("sessions");
+  list.setAttribute("aria-busy", "true");
+  list.replaceChildren(...[1, 2, 3].map(() => el("li", "skeleton")));
+}
+
+// quiet: re-read without flashing skeleton rows (used after a cancel).
+async function loadSessions({ quiet = false } = {}) {
   const list = $("sessions");
   $("sessions-error").hidden = true;
   $("sessions-empty").hidden = true;
+  $("tz-note").textContent = `Times are shown in ${counselor.timezone}.`;
+  if (!quiet) showSkeletons();
   const { data, error } = await supabase.rpc("counselor_upcoming_sessions");
+  list.removeAttribute("aria-busy");
   if (error) { list.replaceChildren(); $("sessions-error").hidden = false; return; }
   list.replaceChildren();
-  $("sessions-empty").hidden = data.length > 0;
-  for (const s of data) list.append(sessionItem(s));
+  const empty = $("sessions-empty");
+  empty.hidden = data.length > 0;
+  empty.textContent = counselor.approved
+    ? "No upcoming sessions. New bookings appear here."
+    : "Students can book you once an administrator approves your profile.";
+  for (const group of groupByDay(data, counselor.timezone, Date.now())) {
+    const li = el("li", "day-group");
+    li.append(el("h3", "day-heading", group.label));
+    const rows = el("ul", "day-list");
+    for (const s of group.sessions) rows.append(sessionRow(s));
+    li.append(rows);
+    list.append(li);
+  }
 }
 
-function sessionItem(s) {
-  const { when, length, student } = formatSession(s, counselor.timezone);
-  const li = document.createElement("li");
-  const info = document.createElement("div");
-  const w = document.createElement("div"); w.className = "when"; w.textContent = when;
-  const who = document.createElement("div"); who.className = "small"; who.textContent = `${student}, ${length}`;
-  info.append(w, who);
-  li.append(info);
+function sessionRow(s) {
+  const { time, minutes, length, student } = formatSession(s, counselor.timezone);
+  const row = el("li", "session");
+  row.dataset.id = s.id; // so focus can be put back on this session after the list is re-read
+  row.append(el("div", "time", time));
 
+  // The bar is decoration (the length is always written next to it), so screen readers skip it.
+  const who = el("div", "who");
+  const bar = el("span", `bar len-${lengthStep(minutes)}`);
+  bar.setAttribute("aria-hidden", "true");
+  who.append(el("span", "name", student), bar, el("span", "len-text small", length));
+  row.append(who);
+
+  const actions = el("div", "actions");
+  row.append(actions);
+  showIdleActions(row, actions, s, student);
+  return row;
+}
+
+// The resting state of a row: Join (when the calendar sync has produced a link) and Cancel.
+function showIdleActions(row, actions, s, student) {
+  actions.replaceChildren();
+  const link = joinUrl(s.meet_link);
+  if (link) {
+    const a = el("a", "join", "Join");
+    a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.setAttribute("aria-label", `Join session with ${student}`);
+    actions.append(a);
+  }
   const can = canCancel(s.start_time, Date.now());
-  const btn = document.createElement("button");
-  btn.type = "button"; btn.className = "danger"; btn.textContent = "Cancel session";
-  if (!can.ok) { btn.disabled = true; btn.title = can.reason; }
-  btn.onclick = () => cancelSession(s, btn);
-  li.append(btn);
-  return li;
+  const btn = el("button", "danger", "Cancel session");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `Cancel session with ${student}`);
+  if (can.ok) {
+    btn.onclick = () => askToCancel(row, actions, s, student);
+    actions.append(btn);
+  } else {
+    // The reason is written next to the disabled button, not only in a tooltip.
+    btn.disabled = true;
+    actions.append(btn, el("span", "reason small", can.reason));
+  }
+  return btn;
 }
 
-async function cancelSession(s, btn) {
-  if (!confirm("Cancel this session? The student will be told and the calendar event removed.")) return;
-  btn.disabled = true;
+// Step one: the button turns into a question. Focus goes to "Keep" and the question is announced.
+function askToCancel(row, actions, s, student) {
+  actions.replaceChildren();
+  const group = el("div", "confirm");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", `Confirm cancelling the session with ${student}`);
+  const question = el("span", "confirm-text", "Cancel this session?");
+  question.setAttribute("role", "alert");
+  const yes = el("button", "danger", "Yes, cancel"); yes.type = "button";
+  const keep = el("button", "secondary", "Keep"); keep.type = "button";
+  group.append(question, yes, keep);
+  actions.append(group);
+  keep.focus();
+  keep.onclick = () => showIdleActions(row, actions, s, student).focus();
+  yes.onclick = () => cancelSession(row, actions, s, student, group);
+}
+
+// Step two: really cancel.
+async function cancelSession(row, actions, s, student, group) {
+  for (const b of group.querySelectorAll("button")) b.disabled = true;
+  group.querySelector(".confirm-text").textContent = "Cancelling...";
   const { data, error } = await supabase.functions.invoke("cancel-booking", { body: { booking_id: s.id } });
   if (!error) {
     showMessage(syncMessage(data?.sync_status), "ok");
+    const dayGroup = row.closest(".day-group");
+    row.remove();
+    if (dayGroup && !dayGroup.querySelector(".session")) dayGroup.remove();
+    $("dash-title").focus(); // the row we were on is gone, so give focus somewhere sensible
   } else {
     const { status, message } = await invokeError(error);
-    if (status >= 400 && status < 500) showMessage(message, "error");
-    else showMessage("Could not confirm. Check the list before retrying.", "error");
+    showMessage(status >= 400 && status < 500 ? message : "Could not confirm. Check the list before retrying.", "error");
+    showIdleActions(row, actions, s, student);
   }
-  await loadSessions(); // always re-read, so a second tab never leaves a stale cancellable row
+  await loadSessions({ quiet: true }); // always re-read, so a second tab never leaves a stale cancellable row
+  // The re-read rebuilt every row, so after a refusal put focus back on this session's Cancel button.
+  if (error) document.querySelector(`.session[data-id="${s.id}"] button.danger`)?.focus();
 }
-
 // ---------- start ----------
 async function handleSession(next) {
   session = next;

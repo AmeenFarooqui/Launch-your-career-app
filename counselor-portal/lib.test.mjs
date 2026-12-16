@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
-  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay, progressSteps,
+  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay, progressSteps, lengthStep, joinUrl,
 } from "./public/lib.mjs";
 
 const full = {
@@ -163,4 +163,30 @@ test("progressSteps follows the portal state and hides when there is nothing to 
   assert.deepEqual(progressSteps("needs-calendar").map((s) => s.status), ["current", "todo", "todo"]);
   assert.deepEqual(progressSteps("needs-setup").map((s) => s.status), ["done", "current", "todo"]);
   assert.deepEqual(progressSteps("awaiting-approval").map((s) => s.status), ["done", "done", "current"]);
+});
+test("formatSession gives a time-only string in the counselor's zone, on both sides of a DST change", () => {
+  const mk = (iso) => formatSession({ start_time: iso, end_time: iso, student_name: "S" }, "America/Chicago").time;
+  assert.equal(mk("2026-03-07T15:00:00Z"), "9:00 AM");  // CST
+  assert.equal(mk("2026-03-08T15:00:00Z"), "10:00 AM"); // CDT, the day clocks moved
+  assert.equal(formatSession({ start_time: "2026-12-16T19:45:00Z", end_time: "2026-12-16T20:15:00Z" }, "Europe/London").minutes, 30);
+});
+
+test("lengthStep picks the bar for the four offered lengths and rounds odd ones up", () => {
+  assert.deepEqual([30, 60, 90, 120].map(lengthStep), [30, 60, 90, 120]);
+  assert.deepEqual([15, 45, 75, 100, 200].map(lengthStep), [30, 60, 90, 120, 120]);
+});
+
+test("joinUrl only lets a plain https address through", () => {
+  assert.equal(joinUrl("https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
+  assert.equal(joinUrl(null), null);
+  assert.equal(joinUrl(""), null);
+  assert.equal(joinUrl("javascript:alert(1)"), null);
+  assert.equal(joinUrl("http://meet.google.com/abc"), null);
+  assert.equal(joinUrl("not a url"), null);
+});
+
+test("canCancel's reason says how long is left in minutes, and 'Already started' for the past", () => {
+  const now = Date.parse("2026-12-20T10:00:00Z");
+  assert.equal(canCancel("2026-12-20T10:40:00Z", now).reason, "Starts in 40 min, too late to cancel");
+  assert.equal(canCancel("2026-12-20T09:59:00Z", now).reason, "Already started");
 });

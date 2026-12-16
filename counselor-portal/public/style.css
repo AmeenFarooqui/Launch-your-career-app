@@ -100,12 +100,17 @@ input[aria-invalid=true], textarea[aria-invalid=true], select[aria-invalid=true]
 .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .day-heading { font-size: .875rem; font-weight: 700; color: var(--header); margin: 20px 0 8px; }
 #sessions, .day-list { list-style: none; padding: 0; margin: 0; }
-#sessions > li:not(.session) { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 8px; }
-#sessions > li .when { font-weight: 700; }
 .session { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 8px 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 8px; }
 .session .time { font-weight: 700; font-variant-numeric: tabular-nums; }
 .session .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .session .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.session .name { font-weight: 600; overflow-wrap: anywhere; }
+/* width:0 + min-width:100% lets the reason wrap under the buttons without widening the actions column. */
+.session .reason { flex-basis: 100%; width: 0; min-width: 100%; text-align: right; }
+.confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.confirm-text { font-weight: 700; color: var(--err); margin-right: 4px; }
+.day-group { margin: 0; }
+#dash-title:focus { outline: none; }
 .bar { display: inline-block; height: 10px; border-radius: 5px; background: var(--len-30); width: 30px; }
 .bar.len-60 { background: var(--len-60); width: 60px; }
 .bar.len-90 { background: var(--len-90); width: 90px; }
@@ -119,7 +124,8 @@ a.join { display: inline-flex; align-items: center; min-height: 44px; padding: 1
   main { padding: 16px 12px 96px; }
   .card { padding: 16px; }
   .session { grid-template-columns: 1fr; }
-  .session .actions { justify-content: flex-start; }
+  .session .actions, .confirm { justify-content: flex-start; }
+  .session .reason { text-align: left; }
   #banner, #message { padding: 12px 16px; }
   .hours-row .day { width: 100%; }
   /* Save stays reachable while the form scrolls. */

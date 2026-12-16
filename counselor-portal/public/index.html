@@ -72,10 +72,11 @@
 
     <section id="dashboard-view" hidden>
       <div class="dash-head">
-        <h2>Upcoming sessions</h2>
+        <h2 id="dash-title" tabindex="-1">Upcoming sessions</h2>
         <button id="edit-profile" type="button" class="secondary">Edit profile</button>
       </div>
-      <p id="sessions-empty" class="muted" hidden>No upcoming sessions.</p>
+      <p id="tz-note" class="muted"></p>
+      <p id="sessions-empty" class="muted" hidden></p>
       <p id="sessions-error" role="alert" hidden>Could not load your sessions. <button id="sessions-retry" type="button" class="link">Try again</button></p>
       <ul id="sessions"></ul>
     </section>

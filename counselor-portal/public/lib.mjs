@@ -93,8 +93,21 @@ export function formatSession(session, tz) {
   const when = new Intl.DateTimeFormat("en-US", {
     timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
   }).format(start);
-  return { when, length: `${minutes} min`, student: hasText(session.student_name) ? session.student_name.trim() : "A student" };
+  // Time only, for rows under a day heading. Same zone rules as `when`, so a DST day reads correctly.
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(start);
+  return { when, time, minutes, length: `${minutes} min`, student: hasText(session.student_name) ? session.student_name.trim() : "A student" };
 }
+
+// Which of the four bar steps a session length uses (30, 60, 90, 120); odd lengths round up to the next step.
+export function lengthStep(minutes) {
+  return minutes <= 30 ? 30 : minutes <= 60 ? 60 : minutes <= 90 ? 90 : 120;
+}
+
+// The Join link comes from Google via the server, but only ever render a plain https address.
+export function joinUrl(link) {
+  try { return new URL(link).protocol === "https:" ? link : null; } catch { return null; }
+}
+
 
 // The calendar day of an instant in a given time zone, as "YYYY-MM-DD". Never uses the browser's zone.
 function dayKey(ms, tz) {
@@ -103,6 +116,7 @@ function dayKey(ms, tz) {
   const get = (type) => parts.find((p) => p.type === type).value;
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
+
 // Sessions grouped by calendar day in the counselor's saved time zone, in start order:
 // [{ key: "2026-12-16", label: "Today" | "Tomorrow" | "Thu, Dec 19", sessions: [...] }]
 export function groupByDay(sessions, tz, nowMs) {
@@ -126,11 +140,12 @@ export function groupByDay(sessions, tz, nowMs) {
   }
   return groups;
 }
+
 // Mirrors the server rule for a nicer button only; the server stays the authority.
 export function canCancel(startIso, nowMs) {
   const diff = new Date(startIso).getTime() - nowMs;
-  if (diff <= 0) return { ok: false, reason: "This session has already started" };
-  if (diff <= HOUR_MS) return { ok: false, reason: "Sessions can only be cancelled more than an hour ahead" };
+  if (diff <= 0) return { ok: false, reason: "Already started" };
+  if (diff <= HOUR_MS) return { ok: false, reason: `Starts in ${Math.ceil(diff / 60000)} min, too late to cancel` };
   return { ok: true, reason: "" };
 }
 
