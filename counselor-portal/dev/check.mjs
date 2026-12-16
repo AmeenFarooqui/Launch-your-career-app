@@ -129,6 +129,18 @@ try {
   await page.waitForSelector(".session");
   check("Try again recovers to the dashboard", await page.isVisible("#dashboard-view") && !(await page.isVisible("#load-error-view")));
   await page.close();
+  // a session that started 10 minutes ago and ends in 20 is still listed, under Today, with Join
+  page = await browser.newPage();
+  await page.route("**/rest/v1/rpc/counselor_upcoming_sessions", async (r) => {
+    const res = await r.fetch(); const rows = await res.json();
+    const t = Date.now();
+    r.fulfill({ response: res, json: [{ id: "00000000-0000-0000-0000-00000000beef", start_time: new Date(t - 600000).toISOString(), end_time: new Date(t + 1200000).toISOString(), student_name: "Underway Pat", meet_link: "https://meet.google.com/aaa-bbbb-ccc" }, ...rows.slice(1)] });
+  });
+  await page.goto("http://localhost:3001/harness.html?who=a"); await page.waitForURL("**/index.html"); await page.waitForSelector(".session");
+  const under = page.locator(".session", { hasText: "Underway Pat" });
+  check("a session under way is listed first, under Today", (await under.count()) === 1 && (await page.locator(".day-heading").first().textContent()) === "Today" && (await page.locator(".session").first().textContent()).includes("Underway Pat"));
+  check("it keeps the filled Join, and Cancel says it already started", (await under.locator("a.join:not(.alt)").count()) === 1 && /already started/i.test(await under.locator(".reason").textContent()) && await under.locator("button.quiet").isDisabled());
+  await page.close();
   // ---- T039: notices, form errors, sign-in card ----
   page = await openAs(browser, "a");
   await page.waitForSelector(".session");

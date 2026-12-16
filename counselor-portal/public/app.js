@@ -415,7 +415,8 @@ async function cancelSession(row, actions, s, student, group) {
 async function handleSession(next) {
   // Returning to the tab makes Supabase announce SIGNED_IN again for the same person. Keep the screen
   // (and any unsaved form) as it is; only take the fresh session object.
-  if (next && session && next.user.id === session.user.id) { session = next; return; }
+  // Exception: a refresh token that has not been sent yet must still go through the full path below.
+  if (next && session && next.user.id === session.user.id && !(next.provider_refresh_token && !tokenSent)) { session = next; return; }
   session = next;
   counselor = null;
   if (session) {
@@ -436,7 +437,11 @@ async function handleSession(next) {
   }
   await route();
 }
-$("load-retry").onclick = async () => { clearMessage(); if (await loadCounselor()) await route(); };
+$("load-retry").onclick = async () => {
+  clearMessage();
+  if (await loadCounselor()) await route();
+  else showMessage("Still could not load your profile. Check your connection and try again.", "error");
+};
 
 $("sign-in").onclick = signIn;
 $("sign-out").onclick = () => { clearMessage(); supabase.auth.signOut(); };
