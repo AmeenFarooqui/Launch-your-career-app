@@ -56,11 +56,11 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - Persisting this brief: the impeccable skill reads surface briefs only from `.impeccable/surfaces/` in a format it writes itself, so this file is not picked up automatically. At build time, save the confirmed brief through the skill rather than hand-building that file.
 - Logic stays in `lib.mjs`. `app.js` changes are limited to rendering and the inline confirm; no change to backend calls.
 
-## 6. Open decisions (need a human answer, builder must not guess)
-1. **Look and feel (conflicts with PRODUCT.md).** PRODUCT.md for the student app says "clay over flat" and lists dry gray portals as an anti-reference. This brief makes the portal calm and official because its users are adult counselors doing a task. Should the portal instead match the app's playful look? Calm is recommended; it is your call.
-2. **Meet link on each session.** Counselors will want it. Cost: the portal migration is already on staging and cannot be edited, so this needs a new migration file plus edits to FR-009 and SC-004. Include or leave out?
-3. **First name only.** `student_name` is free text a student typed (app spec FR-006a); it cannot be split reliably, so showing "first name only" is really a question for the student app's spec (for example, ask for a first name at entry). Until then the portal shows the name as typed.
-4. **"Copy Monday to all weekdays."** New logic in `lib.mjs` with a test, and it must skip days that hold several time blocks. Keep, or drop to stay strictly visual?
+## 6. Decisions (confirmed by the owner, 2026-12-16)
+1. **Look and feel: calm and official.** The portal is a quiet work tool for adults. It keeps the app's colors and name but not the clay, night-sky or playful display font. This knowingly differs from PRODUCT.md, which describes the student app only.
+2. **Meet link: add it.** Each session row gets a Join link. This needs a NEW migration file (the portal migration is already applied to staging and must not be edited) that adds the link to the `counselor_upcoming_sessions()` result, a test in the db suite, and edits to FR-009 and SC-004 in spec.md and to `data-model.md Session row`. The link is a counselor-only convenience: it is not student contact detail.
+3. **Student name: shown as typed for now.** `student_name` is free text (app spec FR-006a), so a "first name only" rule belongs in the student app spec (for example, ask for a first name at entry). Open item for app spec 002, not for the portal.
+4. **No "Copy Monday to all weekdays".** Visual and structural changes only; no new form behavior.
 ## 7. How it will be checked (one batch, not a loop)
 - Build everything, then one detector run (`detect.mjs`) and one browser pass at desktop and 390px wide, fix in one batch, one confirming pass.
 - Run the `web-design-guidelines` review on the three files.
