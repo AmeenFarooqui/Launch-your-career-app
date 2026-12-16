@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#5c0097">
   <title>Counselor Portal</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to main content</a>
   <header class="top">
     <div class="brand">
-      <h1 class="brand-name">Launch Your Career</h1>
+      <h1 class="brand-name" translate="no">Launch Your Career</h1>
       <span class="brand-sub">Counselor Portal</span>
     </div>
     <div id="account" hidden>
@@ -54,21 +56,21 @@
 
         <div class="section">
           <h3>About you</h3>
-          <label>Name <input id="f-name" maxlength="80" required aria-describedby="e-name"></label>
+          <label>Name <input id="f-name" name="name" autocomplete="name" maxlength="80" required aria-describedby="e-name"></label>
           <p id="e-name" class="field-error" hidden></p>
-          <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required aria-describedby="e-bio bio-count"></textarea></label>
+          <label>Short bio <textarea id="f-bio" name="bio" autocomplete="off" maxlength="500" rows="4" required aria-describedby="e-bio bio-count"></textarea></label>
           <p id="bio-count" class="muted count">0 / 500</p>
           <p id="e-bio" class="field-error" hidden></p>
           <label>Photo (JPEG, PNG or WebP, up to 2 MB)
-            <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="e-photo">
+            <input id="f-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="e-photo">
           </label>
           <p id="e-photo" class="field-error" hidden></p>
-          <img id="photo-preview" alt="Your photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" hidden>
+          <img id="photo-preview" alt="Your photo" width="96" height="96" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" hidden>
         </div>
 
         <div class="section">
           <h3>When you work</h3>
-          <label>Time zone <select id="f-timezone" required aria-describedby="e-timezone"></select></label>
+          <label>Time zone <select id="f-timezone" name="timezone" autocomplete="off" required aria-describedby="e-timezone"></select></label>
           <p id="e-timezone" class="field-error" hidden></p>
           <fieldset id="fs-hours" aria-describedby="e-hours">
             <legend>Working hours</legend>

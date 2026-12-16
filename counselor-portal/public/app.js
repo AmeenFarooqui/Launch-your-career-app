@@ -223,6 +223,7 @@ async function saveProfile(event) {
   const firstSave = portalState(counselor, true) === "needs-setup";
   const button = $("save-profile");
   button.disabled = true;
+  button.textContent = "Saving…";
   try {
     const file = $("f-photo").files[0] ?? null;
     const { errors, value } = validateProfile({
@@ -264,8 +265,10 @@ async function saveProfile(event) {
     showMessage("Could not save your profile. Try again", "error");
   } finally {
     button.disabled = false;
+    button.textContent = "Save profile";
   }
 }
+
 // ---------- sessions ----------
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -371,7 +374,7 @@ function askToCancel(row, actions, s, student) {
 // Step two: really cancel.
 async function cancelSession(row, actions, s, student, group) {
   for (const b of group.querySelectorAll("button")) b.disabled = true;
-  group.querySelector(".confirm-text").textContent = "Cancelling...";
+  group.querySelector(".confirm-text").textContent = "Cancelling…";
   const { data, error } = await supabase.functions.invoke("cancel-booking", { body: { booking_id: s.id } });
   if (!error) {
     showMessage(syncMessage(data?.sync_status), "ok");
