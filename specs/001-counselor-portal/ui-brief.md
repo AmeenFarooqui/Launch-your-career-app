@@ -46,7 +46,7 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - Sessions grouped by day ("Today", "Tomorrow", then "Sat, Dec 19"). The day is worked out in the counselor's saved time zone, never the browser's. This is new logic: a tested function in `lib.mjs`, with tests for a session near midnight and a viewer in a different zone.
 - Each row: time, student name, the length bar and length in words, a Join link (Meet), and Cancel.
 - **Cancel is two-step, inline:** the button turns into "Cancel this session?" with "Yes, cancel" and "Keep". When it turns, focus moves to "Keep" and the change is announced to screen readers. No browser pop-up. After success the row collapses and a message says whether the calendar update is done or still catching up.
-- A session under an hour away keeps a disabled Cancel with the reason written next to it ("Cancel closes in 40 min"), never only in a tooltip.
+- A session under an hour away keeps a disabled Cancel with the reason written next to it ("Starts in 40 min, too late to cancel"), never only in a tooltip.
 - Empty state by status: awaiting approval says "Students can book you once an administrator approves your profile." Active says "No upcoming sessions. New bookings appear here."
 - Loading shows grey skeleton rows. A load error shows a message with a Try again button.
 

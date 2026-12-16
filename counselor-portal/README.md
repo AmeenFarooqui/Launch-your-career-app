@@ -12,7 +12,7 @@ Google sign-in needs the setup below, so locally you can mostly check the screen
 
 ## Tests
 
-`node --test counselor-portal/lib.test.mjs counselor-portal/contrast.test.mjs` for the logic and the color contrast, and `node supabase/tests/db/run.mjs` for the database part.
+`node --test counselor-portal/lib.test.mjs counselor-portal/contrast.test.mjs` for the logic and the color contrast, and `node counselor-portal/dev/check.mjs` for the browser checks against the local stack (see `dev/README.md`), and `node supabase/tests/db/run.mjs` for the database part.
 
 ## Google and Supabase setup (once)
 

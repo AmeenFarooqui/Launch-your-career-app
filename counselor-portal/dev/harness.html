@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>harness</title>
+<!-- Signs the browser in as a seeded local counselor, then opens the portal. Local stack only. -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "/config.js";
+const who = new URLSearchParams(location.search).get("who");
+const tokens = (await (await fetch("/sessions.json")).json())[who];
+const { error } = await createClient(SUPABASE_URL, SUPABASE_ANON_KEY).auth.setSession(tokens);
+document.title = error ? "harness failed" : "harness ok";
+if (!error) location.replace("/index.html");
+</script>
