@@ -49,6 +49,7 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 - A session under an hour away keeps a disabled Cancel with the reason written next to it ("Starts in 40 min, too late to cancel"), never only in a tooltip.
 - Empty state by status: awaiting approval says "Students can book you once an administrator approves your profile." Active says "No upcoming sessions. New bookings appear here."
 - Loading shows grey skeleton rows. A load error shows a message with a Try again button.
+- **Deliberate changes after the build and its design review (2026-12-16):** the idle Cancel is a quiet underlined text button (the outlined danger style is kept for the inline confirm step only), so Cancel never competes with Join; only the next session's Join (the first row that has a link) is the filled primary button and the rest are outlined, which keeps one primary per screen; each row has separate fixed columns (time, name, length bar, actions) so the length bars line up down the list; the awaiting-approval empty text has a second sentence ("You can still edit your profile while you wait."); the time-zone note hides when there are no sessions; the empty message is a bordered card.
 
 **D. Reconnect banner**
 - Full column width under the header, warning tint, an icon, one sentence ("Your calendar is disconnected, so students cannot book you."), and a real Reconnect button. Stays until the row shows connected.

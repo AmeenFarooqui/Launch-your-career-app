@@ -1,33 +1,89 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-16T00:00:00Z",
+  "generatedAt": "2026-12-16T20:03:24.322Z",
   "title": "Design System: Launch Your Career Counselor Portal",
   "extensions": {
     "colorMeta": {
-      "header-purple": { "role": "primary", "displayName": "Header Purple", "canonical": "#5c0097", "tonalRamp": ["#1d0030", "#33005a", "#5c0097", "#7a2bb5", "#9a5ccb", "#bb8fe0", "#d9c0f0", "#f0e5f8"] },
-      "action-violet": { "role": "primary", "displayName": "Action Violet", "canonical": "#8800de", "tonalRamp": ["#2a0047", "#4c0085", "#7300bd", "#8800de", "#a33fe8", "#be76ef", "#d9adf5", "#efdafb"] },
-      "lavender-ground": { "role": "neutral", "displayName": "Lavender Ground", "canonical": "#f4eefb", "tonalRamp": ["#2d2f2f", "#5d6065", "#8a7a99", "#b9a9c9", "#d3c4e3", "#e1d3f0", "#ece1f7", "#f4eefb"] },
-      "len-30": { "role": "signature", "displayName": "Length 30", "canonical": "#a96be3", "tonalRamp": ["#4c0a85", "#6e1fb5", "#8a3fd1", "#a96be3", "#bc8aeb", "#cfaaf1", "#e1caf7", "#f1e6fb"] },
-      "err-red": { "role": "status", "displayName": "Error Red", "canonical": "#b3001f", "tonalRamp": ["#3d0009", "#7a0016", "#b3001f", "#d33a52", "#e56f80", "#f0a3ae", "#f8cfd5", "#fde7e5"] },
-      "ok-green": { "role": "status", "displayName": "OK Green", "canonical": "#006b0a", "tonalRamp": ["#022a05", "#064a0d", "#006b0a", "#2f8c3a", "#63ad6c", "#9acba0", "#c8e3cb", "#e3f4e6"] }
+      "header-purple": {
+        "role": "primary",
+        "displayName": "Header Purple",
+        "canonical": "#5c0097"
+      },
+      "action-violet": {
+        "role": "primary",
+        "displayName": "Action Violet",
+        "canonical": "#8800de"
+      },
+      "lavender-ground": {
+        "role": "neutral",
+        "displayName": "Lavender Ground",
+        "canonical": "#f4eefb"
+      },
+      "len-30": {
+        "role": "signature",
+        "displayName": "Length 30",
+        "canonical": "#a96be3"
+      },
+      "err-red": {
+        "role": "status",
+        "displayName": "Error Red",
+        "canonical": "#b3001f"
+      },
+      "ok-green": {
+        "role": "status",
+        "displayName": "OK Green",
+        "canonical": "#006b0a"
+      }
     },
     "typographyMeta": {
-      "brand": { "displayName": "Brand", "purpose": "App name in the header band." },
-      "headline": { "displayName": "Headline", "purpose": "Card and page headings." },
-      "title": { "displayName": "Title", "purpose": "Form section headings and list titles." },
-      "body": { "displayName": "Body", "purpose": "Paragraphs and form text." },
-      "label": { "displayName": "Label", "purpose": "Form labels and button text." },
-      "small": { "displayName": "Small", "purpose": "Helper text, day headings, field errors." },
-      "chip": { "displayName": "Chip", "purpose": "Status chip and progress steps." }
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "App name in the header band."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Card and page headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Form section headings and list titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Paragraphs and form text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels and button text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Helper text, day headings, field errors."
+      },
+      "chip": {
+        "displayName": "Chip",
+        "purpose": "Status chip and progress steps."
+      }
     },
     "shadows": [
-      { "name": "sticky-save-backing", "value": "0 0 0 12px #ffffff", "purpose": "Solid card-coloured backing behind the sticky phone Save button; not an elevation style." }
+      {
+        "name": "sticky-save-backing",
+        "value": "0 0 0 12px #ffffff",
+        "purpose": "Solid card-coloured backing behind the sticky phone Save button; not an elevation style."
+      }
     ],
     "motion": [
-      { "name": "control-fade", "value": "background-color 150ms, border-color 150ms", "purpose": "Button hover and border changes; all motion is disabled under prefers-reduced-motion." }
+      {
+        "name": "control-fade",
+        "value": "background-color 150ms, border-color 150ms",
+        "purpose": "Button hover and border changes; all motion is disabled under prefers-reduced-motion."
+      }
     ],
     "breakpoints": [
-      { "name": "phone", "value": "600px" }
+      {
+        "name": "phone",
+        "value": "600px"
+      }
     ]
   },
   "components": [
@@ -100,8 +156,16 @@
       "44px minimum touch targets everywhere; works from 360px up."
     ],
     "rules": [
-      { "name": "The One Primary Rule", "body": "One filled Action Violet button per screen. In the agenda it is only the next session's Join; later Joins are outlined.", "section": "colors" },
-      { "name": "The Length Is Written Rule", "body": "A length bar never appears without its minutes in text beside it. Colour step and bar width both encode length, and the words carry it for anyone who cannot tell the purples apart.", "section": "colors" }
+      {
+        "name": "The One Primary Rule",
+        "body": "One filled Action Violet button per screen. In the agenda it is only the next session's Join; later Joins are outlined.",
+        "section": "colors"
+      },
+      {
+        "name": "The Length Is Written Rule",
+        "body": "A length bar never appears without its minutes in text beside it. Colour step and bar width both encode length, and the words carry it for anyone who cannot tell the purples apart.",
+        "section": "colors"
+      }
     ],
     "dos": [
       "Do keep one filled Action Violet (#8800de) button per screen; outline the rest.",
