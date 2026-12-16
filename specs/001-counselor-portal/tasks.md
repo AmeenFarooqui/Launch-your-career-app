@@ -53,7 +53,7 @@ description: "Task list for the Counselor Portal"
 - [x] T011 [US1] Implement the Sign in button in `counselor-portal/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002) *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
 - [ ] T012 [US1] After the redirect, read the provider refresh token once, post it to `save-calendar-token`, drop it, and handle 400 (not granted or missing `openid`) with the "Calendar access was not granted" message and no connected state (FR-003) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 - [x] T013 [US1] Load the counselor row, compute `portalState`, and route to login, onboarding, or dashboard; send an expired session back to sign-in (spec edge case) *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
-- [ ] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/app.js` and `index.html` (FR-016) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [x] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/app.js` and `index.html` (FR-016) *(verified 2026-12-16 in a browser against staging: header shows Awaiting approval; Edit profile refills the saved values)*
 
 **Checkpoint**: sign-in works end to end against staging (manual).
 
@@ -69,7 +69,7 @@ description: "Task list for the Counselor Portal"
 - [x] T016 [P] [US2] Write tests in `counselor-portal/lib.test.mjs`: reversed hours, no day set, no length, bad photo type, oversize photo, round trip of working hours
 - [x] T017 [US2] Build the onboarding form markup in `counselor-portal/index.html`: name, bio, photo input, timezone select, a row per weekday Monday to Friday, four length checkboxes; limits per `data-model.md Counselor.name`, `Counselor.bio`, `Counselor.timezone` *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
 - [x] T018 [US2] Implement photo upload to `<uid>/<filename>` and form submit in `counselor-portal/app.js`; the update must never send `approved` or `calendar_connected` (FR-007); show the database's reason on refusal *(verified 2026-12-16 on staging with a real Google account: sign-in, setup form, profile save and photo upload)*
-- [ ] T019 [US2] Pre-fill the form for returning counselors and allow editing (FR-008); after a first save show "awaiting approval" *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [x] T019 [US2] Pre-fill the form for returning counselors and allow editing (FR-008); after a first save show "awaiting approval" *(verified 2026-12-16 in a browser against staging: header shows Awaiting approval; Edit profile refills the saved values)*
 
 **Checkpoint**: setup works; bookable only after the operator flips approval.
 
