@@ -91,7 +91,7 @@ fieldset { border: 1px solid var(--line); border-radius: var(--radius); margin: 
 legend { font-weight: 700; padding: 0 6px; }
 .hours-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
 .hours-row .day { width: 7.5rem; margin: 0; font-weight: 400; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
-.hours-row input[type=time] { width: auto; margin: 0; }
+.hours-row input[type=time] { width: auto; margin: 0; flex: 1 1 7rem; min-width: 0; max-width: 11rem; padding-inline: 8px; font-size: .9375rem; }
 .field-error { color: var(--err); font-size: .875rem; margin-top: 4px; }
 input[aria-invalid=true], textarea[aria-invalid=true], select[aria-invalid=true] { border-color: var(--err); }
 #photo-preview { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 1px solid var(--line); margin: 8px 0; }
