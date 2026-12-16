@@ -83,6 +83,15 @@ try {
   await page.waitForSelector(".session");
   check("skeletons replaced by rows", (await page.$$(".skeleton")).length === 0 && !(await page.getAttribute("#sessions", "aria-busy")));
 
+  // exactly one filled Join, and pressing Cancel then Keep must not move it (Sam is hidden by the stub and Jordan was cancelled earlier in this run, so Alexandria is the first session with a link and an enabled Cancel)
+  page = await browser.newPage();
+  await page.route("**/rest/v1/rpc/counselor_upcoming_sessions", async (r) => { const res = await r.fetch(); const rows = await res.json(); r.fulfill({ response: res, json: rows.slice(1) }); });
+  await page.goto("http://localhost:3001/harness.html?who=a"); await page.waitForURL("**/index.html"); await page.waitForSelector(".session");
+  const ownerOf = () => page.$$eval(".session", (rs) => rs.filter((r) => r.querySelector("a.join:not(.alt)")).map((r) => r.querySelector(".name").textContent));
+  check("one filled Join, on the first session that has a link", JSON.stringify(await ownerOf()) === '["Alexandria Montgomery-Featherstonehaugh"]', JSON.stringify(await ownerOf()));
+  await page.locator(".session", { hasText: "Alexandria" }).locator("button.quiet").click();
+  await page.keyboard.press("Enter"); // Keep is focused
+  check("after Cancel then Keep, the filled Join stays on the same session", JSON.stringify(await ownerOf()) === '["Alexandria Montgomery-Featherstonehaugh"]', JSON.stringify(await ownerOf()));
   // ---- T039: notices, form errors, sign-in card ----
   page = await openAs(browser, "a");
   await page.waitForSelector(".session");

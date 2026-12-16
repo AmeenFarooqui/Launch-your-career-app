@@ -316,6 +316,8 @@ function sessionRow(s) {
   const { time, minutes, length, student } = formatSession(s, counselor.timezone);
   const row = el("li", "session");
   row.dataset.id = s.id; // so focus can be put back on this session after the list is re-read
+  // Decided once, here: Keep re-draws the buttons later and must not change which Join is the filled one.
+  if (joinUrl(s.meet_link) && !primaryJoinTaken) { row.dataset.primaryJoin = "1"; primaryJoinTaken = true; }
   row.append(el("div", "time", time));
 
   // The name and the length each get their own column, so the bars line up down the day and can be compared.
@@ -338,8 +340,7 @@ function showIdleActions(row, actions, s, student) {
   actions.replaceChildren();
   const link = joinUrl(s.meet_link);
   if (link) {
-    const a = el("a", primaryJoinTaken ? "join alt" : "join", "Join");
-    primaryJoinTaken = true;
+    const a = el("a", row.dataset.primaryJoin ? "join" : "join alt", "Join");
     a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
     a.setAttribute("aria-label", `Join session with ${student}`);
     actions.append(a);
