@@ -4,7 +4,7 @@ Prerequisites: Docker on PATH, local stack (`npx supabase start`), Node 20+. Use
 
 ## 1. Logic tests (no network)
 ```
-node --test counselor-portal/lib.test.mjs
+node --test counselor-portal/lib.test.mjs counselor-portal/contrast.test.mjs
 ```
 Expect all tests pass: validation refusals, working hours round trip, state derivation, cancel window, timezone display.
 
