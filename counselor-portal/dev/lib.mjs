@@ -48,11 +48,12 @@ const must = (r, what) => { if (r.error) throw new Error(`${what}: ${r.error.mes
 // Four counselors and five sessions, all fresh (times are relative to now):
 //   a: approved, set up, London time, 5 sessions    b: connected but not set up (the form)
 //   c: set up, awaiting approval                    d: approved but the calendar is disconnected (the banner)
+//   e: signed in with no counselor row yet (the "connect your calendar" card)
 export async function seed(env) {
   const admin = createClient(env.url, env.secret);
   const anon = async () => { const { data, error } = await createClient(env.url, env.pub).auth.signInAnonymously(); if (error) throw error; return data.session; };
   const hours = { mon: [["09:00", "17:00"]], tue: [["09:00", "17:00"]], wed: [["10:00", "15:00"]], thu: [["09:00", "17:00"]], fri: [["09:00", "12:00"]] };
-  const [a, b, c, d] = [await anon(), await anon(), await anon(), await anon()];
+  const [a, b, c, d, e] = [await anon(), await anon(), await anon(), await anon(), await anon()];
   must(await admin.from("counselors").upsert({ id: a.user.id, name: "Maya Okafor", bio: "Former admissions officer. I help students shape their college and career plans.", timezone: "Europe/London", working_hours: hours, allowed_durations: [30, 60, 90, 120], approved: true, calendar_connected: true }), "counselor a");
   must(await admin.from("counselors").upsert({ id: b.user.id, calendar_connected: true }), "counselor b");
   must(await admin.from("counselors").upsert({ id: c.user.id, name: "Dev Patel", bio: "Engineering mentor.", timezone: "America/Chicago", working_hours: hours, allowed_durations: [60], approved: false, calendar_connected: true }), "counselor c");
@@ -78,7 +79,7 @@ export async function seed(env) {
   }
   const tok = (s) => ({ access_token: s.access_token, refresh_token: s.refresh_token });
   await mkdir(LOCAL_DIR, { recursive: true });
-  await writeFile(join(LOCAL_DIR, "sessions.json"), JSON.stringify({ a: tok(a), b: tok(b), c: tok(c), d: tok(d) }));
+  await writeFile(join(LOCAL_DIR, "sessions.json"), JSON.stringify({ a: tok(a), b: tok(b), c: tok(c), d: tok(d), e: tok(e) }));
 }
 
 // Opens the portal already signed in as one of the seeded counselors (a, b, c or d).

@@ -41,9 +41,9 @@ try {
   await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
   const reread = settled(page);
   await page.click(".confirm button.danger");
-  await page.waitForSelector("#message.error:not([hidden])");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
   await reread;
-  check("refusal shows the server's words and keeps the row", (await page.textContent("#message")).includes("can no longer be cancelled") && (await page.$$(".session")).length === 5);
+  check("refusal shows the server's words and keeps the row", (await page.textContent("#message-text")).includes("can no longer be cancelled") && (await page.$$(".session")).length === 5);
   check("after the re-read, focus is on that session's Cancel button", !(await page.$(".confirm")) && (await page.evaluate(() => document.activeElement.textContent)) === "Cancel session");
 
   // success: stub the function and mark the booking cancelled the way the real one does
@@ -56,7 +56,8 @@ try {
   await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
   await page.click(".confirm button.danger");
   await page.waitForFunction(() => document.querySelectorAll(".session").length === 4);
-  check("success: row gone, message says the calendar is still catching up", (await page.textContent("#message")).includes("still catching up") && (await page.$("#message.ok")) !== null);
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  check("success: row gone, message says the calendar is still catching up", (await page.textContent("#message-text")).includes("still catching up") && (await page.$("#message.ok.on")) !== null);
   check("focus moved to the heading, not lost", (await page.evaluate(() => document.activeElement.id)) === "dash-title");
   await settled(page).catch(() => {});
   check("the re-read agrees with the database (4 rows)", (await page.$$(".session")).length === 4);
@@ -81,7 +82,81 @@ try {
   check("skeleton rows while loading, list marked busy", (await page.$$(".skeleton")).length === 3 && (await page.getAttribute("#sessions", "aria-busy")) === "true");
   await page.waitForSelector(".session");
   check("skeletons replaced by rows", (await page.$$(".skeleton")).length === 0 && !(await page.getAttribute("#sessions", "aria-busy")));
-} finally {
+
+  // ---- T039: notices, form errors, sign-in card ----
+  page = await openAs(browser, "a");
+  await page.waitForSelector(".session");
+  const live = await page.evaluate(() => ["message", "banner"].map((id) => ({ role: document.getElementById(id + "-text").getAttribute("role"), display: getComputedStyle(document.getElementById(id)).display, textDisplay: getComputedStyle(document.getElementById(id + "-text")).display })));
+  check("message and banner live regions are rendered from load (never display:none)", live.every((l) => l.role === "status" && l.display !== "none" && l.textDisplay !== "none"), JSON.stringify(live));
+  await page.route("**/functions/v1/cancel-booking", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That session can no longer be cancelled" }) }));
+  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await page.click(".confirm button.danger");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  check("an error has a visible Dismiss button", await page.isVisible("#message-dismiss"));
+  await page.click("#message-dismiss");
+  check("Dismiss clears the message and focus moves to the page, not the void", (await page.textContent("#message-text")) === "" && (await page.evaluate(() => document.activeElement.id)) === "main");
+  await page.waitForTimeout(300); // let the quiet re-read after the refusal finish
+  // a next action clears an old message: show an error, then open Edit profile
+  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await page.click(".confirm button.danger");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  await page.waitForTimeout(300);
+  await page.click("#edit-profile");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  await page.waitForTimeout(150);
+  check("the next action (Edit profile) clears the old message", (await page.textContent("#message-text")) === "");
+  // saving a constraint violation: named field, plain sentence, no database words
+  await page.route("**/rest/v1/counselors*", (r) => (r.request().method() === "PATCH"
+    ? r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ code: "23514", message: 'new row for relation "counselors" violates check constraint "counselor_name_length"' }) })
+    : r.continue()));
+  await page.click("#save-profile");
+  await page.waitForSelector("#e-name:not([hidden])");
+  check("database name-length refusal becomes a plain sentence on the name field", (await page.textContent("#e-name")) === "Name must be 1 to 80 characters" && !(await page.textContent("#form-summary")).includes("counselor_"));
+  await page.unroute("**/rest/v1/counselors*");
+  await page.route("**/rest/v1/counselors*", (r) => (r.request().method() === "PATCH"
+    ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "JWT expired" }) }) : r.continue()));
+  await page.click("#save-profile");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  check("an unknown save failure shows a general sentence, never database wording", (await page.textContent("#message-text")) === "Could not save your profile. Try again");
+  check("no page errors (form stubs)", page.errors.length === 0, page.errors.join(" | "));
+
+  page = await openAs(browser, "d");
+  await page.waitForSelector("#banner.on");
+  check("reconnect banner: sentence, icon and a real Reconnect button", (await page.textContent("#banner-text")).includes("calendar is disconnected") && await page.isVisible("#banner-icon") && (await page.$eval("#reconnect", (b) => b.tagName === "BUTTON" && !b.hidden)));
+
+  page = await openAs(browser, "b");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  check("progress line shows setup as the current step", (await page.getAttribute("#progress li:nth-child(2)", "aria-current")) === "step");
+  await page.click("#save-profile");
+  await page.waitForSelector("#form-summary.on");
+  const bad = await page.$$eval(".field-error:not([hidden])", (n) => n.map((x) => x.id));
+  check("empty save: errors next to name, bio, hours and lengths", ["e-name", "e-bio", "e-hours", "e-durations"].every((id) => bad.includes(id)), bad.join());
+  check("summary above the form counts the problems", /things to fix before saving/.test(await page.textContent("#form-summary")));
+  check("first bad field has focus and is marked invalid", (await page.evaluate(() => document.activeElement.id)) === "f-name" && (await page.getAttribute("#f-name", "aria-invalid")) === "true");
+  check("each error is linked to its field", (await page.getAttribute("#f-name", "aria-describedby")).includes("e-name") && (await page.getAttribute("#fs-hours", "aria-describedby")) === "e-hours");
+  await page.fill("#f-name", "Check Person " + Date.now());
+  check("fixing a field clears its error straight away", await page.$eval("#e-name", (n) => n.hidden) && (await page.getAttribute("#f-name", "aria-invalid")) === null);
+  await page.fill("#f-bio", "A short bio for the check.");
+  check("bio counter updates live", (await page.textContent("#bio-count")).startsWith("26 /"), await page.textContent("#bio-count"));
+  await page.selectOption("#f-timezone", "Europe/Paris");
+  await page.check("#hours-rows .hours-row:first-child input[type=checkbox]");
+  await page.check('#durations input[value="60"]');
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.setInputFiles("#f-photo", { name: "me.png", mimeType: "image/png", buffer: png });
+  await page.click("#save-profile");
+  await page.waitForFunction(() => document.getElementById("approval-line").textContent && document.getElementById("message-text").textContent);
+  check("first save: exact approval message and the awaiting-approval chip", (await page.textContent("#message-text")) === "Saved. An administrator will approve your profile. You will be bookable once approved." && (await page.textContent("#approval-line")) === "Awaiting approval", await page.textContent("#message-text"));
+  const saved = await (await fetch(`${env.url}/rest/v1/counselors?select=name,photo_url,id&name=like.Check%20Person*&order=created_at.desc&limit=1`, { headers: { apikey: env.secret, authorization: `Bearer ${env.secret}` } })).json();
+  check("saved to the database with the photo stored as an own-folder path", saved.length === 1 && new RegExp(`^${saved[0].id}/profile-\\d+\\.png$`).test(saved[0].photo_url), JSON.stringify(saved));
+  check("no page errors (setup form)", page.errors.length === 0, page.errors.join(" | "));
+
+  page = await browser.newPage();
+  await page.goto("http://localhost:3001/index.html"); await page.waitForSelector("#login-view:not([hidden])");
+  const card = await page.textContent("#login-view");
+  check("sign-in card: three permissions, what we do with them, and the accurate privacy line", (await page.$$("#login-view .perms li")).length === 3 && card.includes("View and edit events on all your calendars") && card.includes("never shows student or guardian contact details") && card.includes("does list them") && (await page.textContent("#sign-in")) === "Continue with Google");
+  page = await openAs(browser, "e");
+  await page.waitForSelector("#login-view:not([hidden])");
+  check("needs-calendar variant says to tick every box", (await page.textContent("#login-title")) === "Connect your calendar" && (await page.textContent("#login-text")).includes("tick every box"));} finally {
   await browser.close();
   server.close();
 }

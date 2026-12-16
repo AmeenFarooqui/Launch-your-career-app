@@ -3,7 +3,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import {
   portalState, serializeWorkingHours, deserializeWorkingHours, collectDurations,
-  validatePhoto, formatSession, canCancel, syncMessage, progressSteps, groupByDay, lengthStep, joinUrl, DAY_LABELS,
+  validatePhoto, formatSession, canCancel, syncMessage, progressSteps, groupByDay, lengthStep, joinUrl, validateProfile, saveErrorMessage, DAY_LABELS,
 } from "./lib.mjs";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -19,14 +19,19 @@ function showView(name) {
   for (const v of ["login", "onboarding", "dashboard"]) $(`${v}-view`).hidden = v !== name;
 }
 
-// kind: "ok" | "error". Text is set with textContent, never as HTML.
+// One message area, always rendered so screen readers are already watching it. Text is set with
+// textContent, never as HTML. Messages do not time out: they clear on the counselor's next action,
+// and errors also have a Dismiss button. kind: "ok" | "error".
 function showMessage(text, kind = "ok") {
-  const el = $("message");
-  el.textContent = text ?? "";
-  el.className = kind;
-  el.hidden = !text;
+  const box = $("message");
+  const live = $("message-text");
+  live.textContent = ""; // clear first so the same text twice in a row is announced again
+  box.className = "notice" + (text ? ` on ${kind}` : "");
+  $("message-dismiss").hidden = !text || kind !== "error";
+  if (text) setTimeout(() => { live.textContent = text; }, 50);
 }
-
+const clearMessage = () => showMessage("");
+$("message-dismiss").onclick = () => { clearMessage(); $("main").focus(); };
 // supabase-js hides the server's real reason behind a generic message; the reason is in the body.
 async function invokeError(error) {
   try {
@@ -39,6 +44,7 @@ async function invokeError(error) {
 
 // ---------- sign-in and calendar connection ----------
 async function signIn() {
+  clearMessage();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -92,20 +98,16 @@ async function route() {
   renderProgress(progressSteps(state));
 
   // Lost connection: one banner above everything, with a one-click reconnect.
-  const banner = $("banner");
   const lost = !!counselor && counselor.calendar_connected === false && state !== "needs-calendar";
-  banner.hidden = !lost;
-  banner.replaceChildren();
-  if (lost) {
-    banner.append("Your calendar is disconnected, so students cannot book you. ");
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "link"; b.textContent = "Reconnect";
-    b.onclick = signIn;
-    banner.append(b);
-  }
-
+  $("banner").className = "notice banner" + (lost ? " on" : "");
+  $("banner-text").textContent = lost ? "Your calendar is disconnected, so students cannot book you." : "";
+  $("banner-icon").toggleAttribute("hidden", !lost); // an SVG has no .hidden property, so use the attribute
+  $("reconnect").hidden = !lost;
   if (state === "signed-out" || state === "needs-calendar") {
     $("login-title").textContent = state === "signed-out" ? "Sign in" : "Connect your calendar";
+    $("login-text").textContent = state === "signed-out"
+      ? "Counselors sign in with Google. This portal adds booked sessions to your Google Calendar with a Meet link, so it needs your permission to do that."
+      : "Your calendar is not connected yet. Sign in with Google again and tick every box on Google's permission screen, or students cannot book you.";
     showView("login");
   } else if (state === "needs-setup") {
     fillForm();
@@ -127,12 +129,15 @@ function buildTimezones() {
   for (const z of zones) sel.add(new Option(z, z));
 }
 
+const updateBioCount = () => { $("bio-count").textContent = `${$("f-bio").value.length} / 500`; };
 let hourRows = []; // [{ row, el: { on, start, end } }] kept so submit can read them back
 
 function fillForm() {
+  clearFieldErrors();
   const c = counselor ?? {};
   $("f-name").value = c.name ?? "";
   $("f-bio").value = c.bio ?? "";
+  updateBioCount();
   $("f-timezone").value = c.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (c.photo_url) { $("photo-preview").src = photoSrc(c.photo_url); $("photo-preview").hidden = false; }
   for (const box of $("durations").querySelectorAll("input")) box.checked = (c.allowed_durations ?? []).includes(Number(box.value));
@@ -164,52 +169,93 @@ function fillForm() {
   });
 }
 
+// Where each form field's error is shown, which control gets focus, and which control to mark invalid.
+const FIELDS = {
+  name: { focus: () => $("f-name"), mark: "f-name" },
+  bio: { focus: () => $("f-bio"), mark: "f-bio" },
+  photo: { focus: () => $("f-photo"), mark: "f-photo" },
+  timezone: { focus: () => $("f-timezone"), mark: "f-timezone" },
+  hours: { focus: () => $("hours-rows").querySelector("input:not(:disabled)") },
+  durations: { focus: () => $("durations").querySelector("input") },
+};
+
+function clearFieldError(field) {
+  const err = $(`e-${field}`);
+  err.hidden = true; err.textContent = "";
+  const mark = FIELDS[field].mark;
+  if (mark) $(mark).removeAttribute("aria-invalid");
+}
+
+function clearFieldErrors() {
+  for (const field of Object.keys(FIELDS)) clearFieldError(field);
+  const summary = $("form-summary");
+  summary.className = "form-summary"; summary.replaceChildren();
+}
+
+// Every problem goes next to its own field, a short summary goes above Save's form, and focus
+// lands on the first bad field.
+function showFieldErrors(errors) {
+  clearFieldErrors();
+  for (const { field, message } of errors) {
+    const err = $(`e-${field}`);
+    err.textContent = message; err.hidden = false;
+    if (FIELDS[field].mark) $(FIELDS[field].mark).setAttribute("aria-invalid", "true");
+  }
+  const summary = $("form-summary");
+  summary.className = "form-summary on";
+  summary.append(el("p", "summary-title", errors.length === 1 ? "There is 1 thing to fix before saving:" : `There are ${errors.length} things to fix before saving:`));
+  const list = el("ul");
+  for (const { message } of errors) list.append(el("li", "", message));
+  summary.append(list);
+  FIELDS[errors[0].field]?.focus()?.focus();
+}
+
 async function saveProfile(event) {
   event.preventDefault();
+  clearMessage();
+  clearFieldErrors();
+  const firstSave = portalState(counselor, true) === "needs-setup";
   const button = $("save-profile");
   button.disabled = true;
   try {
-    const name = $("f-name").value.trim();
-    const bio = $("f-bio").value.trim();
-    const timezone = $("f-timezone").value;
-    if (!name) throw new Error("Enter your name");
-    if (!bio) throw new Error("Enter a short bio");
-    if (!timezone) throw new Error("Choose a time zone");
-
-    const working_hours = serializeWorkingHours(
-      hourRows.map(({ row, on, start, end }) => ({ day: row.day, on: on.checked, start: start.value, end: end.value, readOnly: row.readOnly })),
-      counselor?.working_hours ?? {},
-    );
-    const allowed_durations = collectDurations([...$("durations").querySelectorAll("input:checked")].map((b) => b.value));
+    const file = $("f-photo").files[0] ?? null;
+    const { errors, value } = validateProfile({
+      name: $("f-name").value, bio: $("f-bio").value, timezone: $("f-timezone").value,
+      hourRows: hourRows.map(({ row, on, start, end }) => ({ day: row.day, on: on.checked, start: start.value, end: end.value, readOnly: row.readOnly })),
+      existingHours: counselor?.working_hours ?? {},
+      durations: [...$("durations").querySelectorAll("input:checked")].map((b) => b.value),
+      file,
+    });
+    if (errors.length) { showFieldErrors(errors); return; }
 
     let photo_url = counselor?.photo_url ?? null;
-    const file = $("f-photo").files[0];
     if (file) {
-      const check = validatePhoto(file);
-      if (!check.ok) throw new Error(check.reason);
       const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
       const path = `${session.user.id}/profile-${Date.now()}.${ext}`;
       const up = await supabase.storage.from("counselor-photos").upload(path, file, { contentType: file.type });
-      if (up.error) throw new Error(up.error.message);
+      if (up.error) { showFieldErrors([{ field: "photo", message: "The photo could not be uploaded. Try again" }]); return; }
       photo_url = path; // the path we built (not the upload result's fullPath, which includes the bucket name)
     }
 
     // Only profile fields: never approved or calendar_connected (the database refuses those anyway).
-    const { error } = await supabase.from("counselors")
-      .update({ name, bio, photo_url, timezone, working_hours, allowed_durations })
-      .eq("id", session.user.id);
-    if (error) throw new Error(error.message);
+    const { error } = await supabase.from("counselors").update({ ...value, photo_url }).eq("id", session.user.id);
+    if (error) {
+      const m = saveErrorMessage(error);
+      if (m.field) showFieldErrors([m]); else showMessage(m.message, "error");
+      return;
+    }
 
     await loadCounselor();
-    showMessage("Profile saved.", "ok");
+    showMessage(firstSave
+      ? "Saved. An administrator will approve your profile. You will be bookable once approved."
+      : "Profile saved.", "ok");
     await route();
-  } catch (e) {
-    showMessage(e.message, "error");
+  } catch {
+    showMessage("Could not save your profile. Try again", "error");
   } finally {
     button.disabled = false;
   }
 }
-
 // ---------- sessions ----------
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -296,6 +342,7 @@ function showIdleActions(row, actions, s, student) {
 
 // Step one: the button turns into a question. Focus goes to "Keep" and the question is announced.
 function askToCancel(row, actions, s, student) {
+  clearMessage();
   actions.replaceChildren();
   const group = el("div", "confirm");
   group.setAttribute("role", "group");
@@ -349,10 +396,19 @@ async function handleSession(next) {
 }
 
 $("sign-in").onclick = signIn;
-$("sign-out").onclick = () => supabase.auth.signOut();
+$("sign-out").onclick = () => { clearMessage(); supabase.auth.signOut(); };
+$("reconnect").onclick = signIn;
 $("profile-form").onsubmit = saveProfile;
-$("edit-profile").onclick = () => { fillForm(); showView("onboarding"); };
-$("sessions-retry").onclick = loadSessions;
+$("edit-profile").onclick = () => { clearMessage(); fillForm(); showView("onboarding"); };
+$("sessions-retry").onclick = () => { clearMessage(); loadSessions(); };
+$("f-bio").addEventListener("input", updateBioCount);
+// Fixing a field clears that field's error straight away.
+$("profile-form").addEventListener("input", (e) => {
+  const t = e.target;
+  const field = t.closest("#hours-rows") ? "hours" : t.closest("#durations") ? "durations"
+    : { "f-name": "name", "f-bio": "bio", "f-photo": "photo", "f-timezone": "timezone" }[t.id];
+  if (field) clearFieldError(field);
+});
 buildTimezones();
 
 // Do not await Supabase calls inside this callback (it can deadlock the client): hand off to a timer.

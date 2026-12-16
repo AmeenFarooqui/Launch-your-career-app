@@ -18,44 +18,68 @@
     </div>
   </header>
 
-  <!-- Messages and the reconnect banner sit above every view. -->
-  <div id="banner" role="status" hidden></div>
-  <div id="message" role="status" hidden></div>
+  <!-- Both notices stay rendered from page load (collapsed while empty) so screen readers are already
+       watching them when text arrives. The text lives in the live span; buttons sit outside it. -->
+  <div id="banner" class="notice banner">
+    <svg id="banner-icon" class="ico" viewBox="0 0 20 20" aria-hidden="true" hidden><path d="M10 2.5l8 14H2l8-14z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 8v4M10 14.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <span id="banner-text" role="status"></span>
+    <button id="reconnect" type="button" hidden>Reconnect</button>
+  </div>
+  <div id="message" class="notice">
+    <span id="message-text" role="status"></span>
+    <button id="message-dismiss" type="button" class="link" hidden>Dismiss</button>
+  </div>
 
-  <main>
+  <main id="main" tabindex="-1">
     <ol id="progress" class="progress" aria-label="Setup progress" hidden></ol>
 
     <section id="login-view" class="card" hidden>
       <h2 id="login-title">Sign in</h2>
-      <p id="login-text">Sign in with Google and allow all the permissions it asks for. This page needs them to add student sessions, with a Meet link, to your calendar and to check when you are free.</p>
-      <button id="sign-in" type="button">Sign in with Google</button>
+      <p id="login-text">Counselors sign in with Google. This portal adds booked sessions to your Google Calendar with a Meet link, so it needs your permission to do that.</p>
+      <h3 class="list-title">What Google will ask you to allow</h3>
+      <ul class="perms">
+        <li>See who you are on Google, including your name and email address</li>
+        <li>View and edit events on all your calendars</li>
+        <li>See the availability on Google calendars you have access to</li>
+      </ul>
+      <p>We use this to add session events with a Meet link, remove cancelled ones, and avoid double-booking you.</p>
+      <p class="muted">This portal never shows student or guardian contact details. The Google Calendar invite for a session does list them, because that is how they receive it.</p>
+      <button id="sign-in" type="button">Continue with Google</button>
     </section>
 
     <section id="onboarding-view" class="card" hidden>
       <h2>Your profile</h2>
       <form id="profile-form" novalidate>
+        <div id="form-summary" class="form-summary" role="alert" tabindex="-1"></div>
+
         <div class="section">
           <h3>About you</h3>
-          <label>Name <input id="f-name" maxlength="80" required></label>
-          <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required></textarea></label>
+          <label>Name <input id="f-name" maxlength="80" required aria-describedby="e-name"></label>
+          <p id="e-name" class="field-error" hidden></p>
+          <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required aria-describedby="e-bio bio-count"></textarea></label>
+          <p id="bio-count" class="muted count">0 / 500</p>
+          <p id="e-bio" class="field-error" hidden></p>
           <label>Photo (JPEG, PNG or WebP, up to 2 MB)
-            <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="e-photo">
           </label>
+          <p id="e-photo" class="field-error" hidden></p>
           <img id="photo-preview" alt="Your photo" hidden>
         </div>
 
         <div class="section">
           <h3>When you work</h3>
-          <label>Time zone <select id="f-timezone" required></select></label>
-          <fieldset>
+          <label>Time zone <select id="f-timezone" required aria-describedby="e-timezone"></select></label>
+          <p id="e-timezone" class="field-error" hidden></p>
+          <fieldset id="fs-hours" aria-describedby="e-hours">
             <legend>Working hours</legend>
             <div id="hours-rows"></div>
           </fieldset>
+          <p id="e-hours" class="field-error" hidden></p>
         </div>
 
         <div class="section">
           <h3>What you offer</h3>
-          <fieldset>
+          <fieldset id="fs-durations" aria-describedby="e-durations">
             <legend>Session lengths</legend>
             <div id="durations">
               <label class="inline"><input type="checkbox" value="30"> 30 min</label>
@@ -64,6 +88,7 @@
               <label class="inline"><input type="checkbox" value="120"> 120 min</label>
             </div>
           </fieldset>
+          <p id="e-durations" class="field-error" hidden></p>
         </div>
 
         <button id="save-profile" type="submit">Save profile</button>

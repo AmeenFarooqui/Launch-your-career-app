@@ -40,6 +40,7 @@ export function progressSteps(state) {
   if (current === undefined) return null;
   return labels.map((label, i) => ({ label, status: i < current ? "done" : i === current ? "current" : "todo" }));
 }
+
 // "HH:MM" on a 30-minute step, 00:00 to 23:30, as minutes after midnight (or null).
 function toMinutes(hhmm) {
   const m = /^([01]\d|2[0-3]):([03]0)$/.exec(hhmm ?? "");
@@ -87,6 +88,41 @@ export function validatePhoto(file) {
   return { ok: true, reason: "" };
 }
 
+// Checks the whole setup form at once so every problem can be shown next to its own field.
+// input: { name, bio, timezone, hourRows, existingHours, durations (strings), file (or null) }
+// Returns { errors: [{ field, message }] in page order, value } where value is the data to save (null if any error).
+export function validateProfile({ name, bio, timezone, hourRows, existingHours, durations, file }) {
+  const errors = [];
+  const n = (name ?? "").trim();
+  const b = (bio ?? "").trim();
+  if (!n) errors.push({ field: "name", message: "Enter your name" });
+  else if (n.length > 80) errors.push({ field: "name", message: "Name must be 80 characters or fewer" });
+  if (!b) errors.push({ field: "bio", message: "Enter a short bio" });
+  else if (b.length > 500) errors.push({ field: "bio", message: "Bio must be 500 characters or fewer" });
+  if (file) {
+    const check = validatePhoto(file);
+    if (!check.ok) errors.push({ field: "photo", message: check.reason });
+  }
+  if (!hasText(timezone)) errors.push({ field: "timezone", message: "Choose a time zone" });
+  let working_hours = null;
+  try { working_hours = serializeWorkingHours(hourRows, existingHours ?? {}); }
+  catch (e) { errors.push({ field: "hours", message: e.message }); }
+  let allowed_durations = null;
+  try { allowed_durations = collectDurations(durations); }
+  catch (e) { errors.push({ field: "durations", message: e.message }); }
+  if (errors.length) return { errors, value: null };
+  return { errors, value: { name: n, bio: b, timezone, working_hours, allowed_durations } };
+}
+
+// Turns a failed save into a sentence for the right field. The three database checks are named in
+// the raw error; anything else gets a general sentence rather than database wording.
+export function saveErrorMessage(error) {
+  const text = `${error?.message ?? ""} ${error?.details ?? ""}`;
+  if (text.includes("counselor_name_length")) return { field: "name", message: "Name must be 1 to 80 characters" };
+  if (text.includes("counselor_bio_length")) return { field: "bio", message: "Bio must be 1 to 500 characters" };
+  if (text.includes("counselor_photo_is_own_path")) return { field: "photo", message: "That photo could not be saved. Choose it again" };
+  return { field: null, message: "Could not save your profile. Try again" };
+}
 export function formatSession(session, tz) {
   const start = new Date(session.start_time);
   const minutes = Math.round((new Date(session.end_time) - start) / 60000);

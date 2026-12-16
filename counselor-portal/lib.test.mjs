@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
-  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay, progressSteps, lengthStep, joinUrl,
+  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay, progressSteps, lengthStep, joinUrl, validateProfile, saveErrorMessage,
 } from "./public/lib.mjs";
 
 const full = {
@@ -189,4 +189,39 @@ test("canCancel's reason says how long is left in minutes, and 'Already started'
   const now = Date.parse("2026-12-20T10:00:00Z");
   assert.equal(canCancel("2026-12-20T10:40:00Z", now).reason, "Starts in 40 min, too late to cancel");
   assert.equal(canCancel("2026-12-20T09:59:00Z", now).reason, "Already started");
+});
+const goodForm = () => ({
+  name: " Maya ", bio: "Hello", timezone: "Europe/London",
+  hourRows: [{ day: "mon", on: true, start: "09:00", end: "17:00" }, { day: "tue", on: false, start: "09:00", end: "17:00" }],
+  existingHours: {}, durations: ["60", "30"], file: null,
+});
+
+test("validateProfile accepts a good form and returns trimmed, ready-to-save values", () => {
+  const r = validateProfile(goodForm());
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.value, { name: "Maya", bio: "Hello", timezone: "Europe/London", working_hours: { mon: [["09:00", "17:00"]] }, allowed_durations: [30, 60] });
+});
+
+test("validateProfile reports every problem at once, each against its own field, in page order", () => {
+  const r = validateProfile({ ...goodForm(), name: "  ", bio: "", timezone: "", hourRows: [{ day: "mon", on: true, start: "17:00", end: "09:00" }], durations: [], file: { type: "image/gif", size: 10 } });
+  assert.deepEqual(r.errors.map((e) => e.field), ["name", "bio", "photo", "timezone", "hours", "durations"]);
+  assert.equal(r.value, null);
+  assert.match(r.errors.find((e) => e.field === "hours").message, /Monday: the start must be before the end/);
+});
+
+test("validateProfile refuses too-long text and no working day", () => {
+  assert.equal(validateProfile({ ...goodForm(), name: "x".repeat(81) }).errors[0].field, "name");
+  assert.equal(validateProfile({ ...goodForm(), bio: "x".repeat(501) }).errors[0].field, "bio");
+  assert.equal(validateProfile({ ...goodForm(), hourRows: [{ day: "mon", on: false }] }).errors[0].message, "Pick at least one working day");
+});
+
+test("saveErrorMessage names the field for the three database checks and hides database wording otherwise", () => {
+  assert.equal(saveErrorMessage({ message: 'new row for relation "counselors" violates check constraint "counselor_name_length"' }).field, "name");
+  assert.equal(saveErrorMessage({ message: 'violates check constraint "counselor_bio_length"' }).field, "bio");
+  const photo = saveErrorMessage({ message: 'violates check constraint "counselor_photo_is_own_path"' });
+  assert.equal(photo.field, "photo");
+  assert.doesNotMatch(photo.message, /constraint|counselor_/);
+  const other = saveErrorMessage({ message: "JWT expired" });
+  assert.equal(other.field, null);
+  assert.doesNotMatch(other.message, /JWT/);
 });
