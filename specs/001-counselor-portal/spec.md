@@ -121,7 +121,7 @@ If a counselor's calendar access is revoked or expires, the portal shows a clear
 - **FR-006**: Photos MUST be limited to image files under a stated size, and each counselor MUST only be able to replace their own photo. The profile stores only the photo's path inside the counselor's own folder (`<counselor id>/<file>`), never an arbitrary web address, and the database refuses any other value.
 - **FR-007**: The portal MUST NOT allow a counselor to set their own approval. Approval stays a manual operator action.
 - **FR-008**: A counselor MUST be able to edit their profile and availability after setup.
-- **FR-009**: The portal MUST show only the signed-in counselor's own upcoming confirmed sessions, in start order, in the counselor's timezone, with student name, length and, when it exists, the Join link for the video meeting.
+- **FR-009**: The portal MUST show only the signed-in counselor's own confirmed sessions that have not ended yet (so a session under way keeps its Join link), in start order, in the counselor's timezone, with student name, length and, when it exists, the Join link for the video meeting.
 - **FR-010**: The portal MUST NOT expose student email, guardian email, or any contact detail beyond the student's name. (This concerns what the portal shows and returns. The Google Calendar invite for a session does list the student and guardian as attendees, because that is how they receive it.)
 - **FR-011**: Counselors MUST be able to cancel an upcoming session after an explicit confirmation step.
 - **FR-012**: Cancellation MUST follow the same rules students face: not for sessions that have passed, and not within one hour of the start.
