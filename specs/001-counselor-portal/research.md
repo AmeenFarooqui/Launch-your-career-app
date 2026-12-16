@@ -20,7 +20,7 @@ No open clarifications remained after the spec. These are the decisions the plan
 ## 4. Photos
 - **Decision**: Public-read storage bucket `counselor-photos`, 2 MB cap, JPEG/PNG/WebP only, write allowed only inside the counselor's own folder (`<uid>/<file>`).
 - **Rationale**: Photos appear to students in the app, so public read is simplest. Server-side limits cover FR-006 even if the form is bypassed.
-- **Photo value**: the column stores only the object path (`<id>/<file>`), enforced by a check that it starts with the row's own id, so a counselor can never point the student app at an outside web address (decided 2026-12-16). Display addresses are built from the path.
+- **Photo value**: the column stores only the object path (`<id>/<file>`), enforced by a check that it is the row's own id plus one plain file name, so a counselor can never point the student app at an outside web address (decided 2026-12-16). Display addresses are built from the path.
 - **Alternatives**: Signed URLs (rejected: needless complexity for a public profile photo).
 
 ## 5. Profile save path

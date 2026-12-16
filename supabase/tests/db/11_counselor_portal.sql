@@ -40,12 +40,34 @@ begin
   update public.counselors set name = 'Pat', bio = 'Hello' where id = '00000000-0000-0000-0000-0000000011c1';
 end $$;
 
--- bookings: one upcoming confirmed, one cancelled, one past, one for another counselor
+-- photo path rule: only null or the row's own id plus one plain file name
+do $$
+begin
+  update public.counselors set photo_url = '00000000-0000-0000-0000-0000000011c1/me.png' where id = '00000000-0000-0000-0000-0000000011c1';
+  update public.counselors set photo_url = null where id = '00000000-0000-0000-0000-0000000011c1';
+  begin
+    update public.counselors set photo_url = 'https://evil.example/pixel.png' where id = '00000000-0000-0000-0000-0000000011c1';
+    assert false, 'a full web address must be refused';
+  exception when check_violation then null; end;
+  begin
+    update public.counselors set photo_url = '00000000-0000-0000-0000-0000000011c2/me.png' where id = '00000000-0000-0000-0000-0000000011c1';
+    assert false, 'another counselor''s folder must be refused';
+  exception when check_violation then null; end;
+  begin
+    update public.counselors set photo_url = '00000000-0000-0000-0000-0000000011c1/../x.png' where id = '00000000-0000-0000-0000-0000000011c1';
+    assert false, 'a path with a nested segment must be refused';
+  exception when check_violation then null; end;
+end $$;
+
+-- bookings: one upcoming confirmed (with a meeting link), one with no link yet, one cancelled, one past, one for another counselor
 insert into public.bookings (student_id, counselor_id, start_time, end_time, google_event_id, status) values
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() + interval '3 days', now() + interval '3 days 30 minutes', 'e1', 'confirmed'),
+  ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() + interval '6 days', now() + interval '6 days 30 minutes', 'e5', 'confirmed'),
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() + interval '4 days', now() + interval '4 days 30 minutes', 'e2', 'cancelled'),
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() - interval '3 days', now() - interval '3 days' + interval '30 minutes', 'e3', 'confirmed'),
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c2', now() + interval '5 days', now() + interval '5 days 30 minutes', 'e4', 'confirmed');
+
+update public.bookings set meet_link = 'https://meet.google.com/abc-defg-hij' where google_event_id = 'e1';
 
 -- act as counselor c1
 set local role authenticated;
@@ -55,11 +77,13 @@ do $$
 declare r record; n integer;
 begin
   select count(*) into n from public.counselor_upcoming_sessions();
-  assert n = 1, 'only the caller''s upcoming confirmed session';
+  assert n = 2, 'only the caller''s two upcoming confirmed sessions';
   select * into r from public.counselor_upcoming_sessions();
   assert r.student_name = 'Sam', 'student name shown';
-  assert to_jsonb(r) ?& array['id', 'start_time', 'end_time', 'student_name'] and (select count(*) from jsonb_object_keys(to_jsonb(r))) = 4,
-    'exactly the four columns, no student email';
+  assert r.meet_link = 'https://meet.google.com/abc-defg-hij', 'the meeting link is returned';
+  assert (select s.meet_link from public.counselor_upcoming_sessions() s offset 1 limit 1) is null, 'a session with no link yet returns null, not an error';
+  assert to_jsonb(r) ?& array['id', 'start_time', 'end_time', 'student_name', 'meet_link'] and (select count(*) from jsonb_object_keys(to_jsonb(r))) = 5,
+    'exactly the five columns, no student email';
 
   -- folder-scoped photo writes
   insert into storage.objects (bucket_id, name, owner) values ('counselor-photos', '00000000-0000-0000-0000-0000000011c1/me.png', auth.uid());
