@@ -3,7 +3,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import {
   portalState, serializeWorkingHours, deserializeWorkingHours, collectDurations,
-  validatePhoto, formatSession, canCancel, syncMessage, DAY_LABELS,
+  validatePhoto, formatSession, canCancel, syncMessage, progressSteps, DAY_LABELS,
 } from "./lib.mjs";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -67,10 +67,29 @@ async function loadCounselor() {
 }
 
 // ---------- routing ----------
+const CHECK_SVG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+// The setup steps. Done steps carry a check mark and the word "done" for screen readers; colour is never the only signal.
+function renderProgress(steps) {
+  const ol = $("progress");
+  ol.hidden = !steps;
+  ol.replaceChildren();
+  for (const s of steps ?? []) {
+    const li = document.createElement("li");
+    li.className = s.status;
+    if (s.status === "current") li.setAttribute("aria-current", "step");
+    if (s.status === "done") li.insertAdjacentHTML("afterbegin", CHECK_SVG);
+    li.append(s.label);
+    if (s.status === "done") { const sr = document.createElement("span"); sr.className = "sr"; sr.textContent = " (done)"; li.append(sr); }
+    ol.append(li);
+  }
+}
+
 async function route() {
   const state = portalState(counselor, !!session);
   $("account").hidden = !session;
   $("approval-line").textContent = { "awaiting-approval": "Awaiting approval", active: "Approved" }[state] ?? "";
+  renderProgress(progressSteps(state));
 
   // Lost connection: one banner above everything, with a one-click reconnect.
   const banner = $("banner");

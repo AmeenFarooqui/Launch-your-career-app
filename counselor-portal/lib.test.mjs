@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
-  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay,
+  collectDurations, validatePhoto, formatSession, canCancel, syncMessage, groupByDay, progressSteps,
 } from "./public/lib.mjs";
 
 const full = {
@@ -156,4 +156,11 @@ test("groupByDay returns no groups for no sessions and does not change its input
   const input = [at("2026-12-18T10:00:00Z"), at("2026-12-17T10:00:00Z")];
   groupByDay(input, "UTC", Date.parse("2026-12-16T00:00:00Z"));
   assert.equal(input[0].start_time, "2026-12-18T10:00:00Z");
+});
+test("progressSteps follows the portal state and hides when there is nothing to show", () => {
+  assert.equal(progressSteps("signed-out"), null);
+  assert.equal(progressSteps("active"), null);
+  assert.deepEqual(progressSteps("needs-calendar").map((s) => s.status), ["current", "todo", "todo"]);
+  assert.deepEqual(progressSteps("needs-setup").map((s) => s.status), ["done", "current", "todo"]);
+  assert.deepEqual(progressSteps("awaiting-approval").map((s) => s.status), ["done", "done", "current"]);
 });

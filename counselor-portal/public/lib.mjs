@@ -32,6 +32,14 @@ export function portalState(counselor, hasSession) {
   return counselor.approved === true ? "active" : "awaiting-approval";
 }
 
+// The setup progress line: three steps, shown until the counselor is approved.
+// Returns null when there is nothing to show (signed out, or fully approved).
+export function progressSteps(state) {
+  const labels = ["Connect calendar", "Set up profile", "Approval"];
+  const current = { "needs-calendar": 0, "needs-setup": 1, "awaiting-approval": 2 }[state];
+  if (current === undefined) return null;
+  return labels.map((label, i) => ({ label, status: i < current ? "done" : i === current ? "current" : "todo" }));
+}
 // "HH:MM" on a 30-minute step, 00:00 to 23:30, as minutes after midnight (or null).
 function toMinutes(hhmm) {
   const m = /^([01]\d|2[0-3]):([03]0)$/.exec(hhmm ?? "");

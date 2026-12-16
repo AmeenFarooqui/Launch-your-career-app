@@ -7,11 +7,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Counselor Portal</h1>
+  <header class="top">
+    <div class="brand">
+      <h1 class="brand-name">Launch Your Career</h1>
+      <span class="brand-sub">Counselor Portal</span>
+    </div>
     <div id="account" hidden>
-      <span id="approval-line"></span>
-      <button id="sign-out" type="button" class="link">Sign out</button>
+      <span id="approval-line" class="chip"></span>
+      <button id="sign-out" type="button" class="link-light">Sign out</button>
     </div>
   </header>
 
@@ -20,48 +23,61 @@
   <div id="message" role="status" hidden></div>
 
   <main>
-    <section id="login-view" hidden>
+    <ol id="progress" class="progress" aria-label="Setup progress" hidden></ol>
+
+    <section id="login-view" class="card" hidden>
       <h2 id="login-title">Sign in</h2>
-      <p id="login-text">Sign in with Google. You will be asked to let this site manage calendar events, so student sessions can be added to your calendar with a Meet link.</p>
+      <p id="login-text">Sign in with Google and allow all the permissions it asks for. This page needs them to add student sessions, with a Meet link, to your calendar and to check when you are free.</p>
       <button id="sign-in" type="button">Sign in with Google</button>
     </section>
 
-    <section id="onboarding-view" hidden>
+    <section id="onboarding-view" class="card" hidden>
       <h2>Your profile</h2>
       <form id="profile-form" novalidate>
-        <label>Name <input id="f-name" maxlength="80" required></label>
-        <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required></textarea></label>
-        <label>Photo (JPEG, PNG or WebP, up to 2 MB)
-          <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp">
-        </label>
-        <img id="photo-preview" alt="Your photo" hidden>
-        <label>Time zone <select id="f-timezone" required></select></label>
+        <div class="section">
+          <h3>About you</h3>
+          <label>Name <input id="f-name" maxlength="80" required></label>
+          <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required></textarea></label>
+          <label>Photo (JPEG, PNG or WebP, up to 2 MB)
+            <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <img id="photo-preview" alt="Your photo" hidden>
+        </div>
 
-        <fieldset>
-          <legend>Working hours (Monday to Friday)</legend>
-          <div id="hours-rows"></div>
-        </fieldset>
+        <div class="section">
+          <h3>When you work</h3>
+          <label>Time zone <select id="f-timezone" required></select></label>
+          <fieldset>
+            <legend>Working hours</legend>
+            <div id="hours-rows"></div>
+          </fieldset>
+        </div>
 
-        <fieldset>
-          <legend>Session lengths you offer</legend>
-          <div id="durations">
-            <label class="inline"><input type="checkbox" value="30"> 30 min</label>
-            <label class="inline"><input type="checkbox" value="60"> 60 min</label>
-            <label class="inline"><input type="checkbox" value="90"> 90 min</label>
-            <label class="inline"><input type="checkbox" value="120"> 120 min</label>
-          </div>
-        </fieldset>
+        <div class="section">
+          <h3>What you offer</h3>
+          <fieldset>
+            <legend>Session lengths</legend>
+            <div id="durations">
+              <label class="inline"><input type="checkbox" value="30"> 30 min</label>
+              <label class="inline"><input type="checkbox" value="60"> 60 min</label>
+              <label class="inline"><input type="checkbox" value="90"> 90 min</label>
+              <label class="inline"><input type="checkbox" value="120"> 120 min</label>
+            </div>
+          </fieldset>
+        </div>
 
         <button id="save-profile" type="submit">Save profile</button>
       </form>
     </section>
 
     <section id="dashboard-view" hidden>
-      <h2>Upcoming sessions</h2>
-      <p id="sessions-empty" hidden>No upcoming sessions.</p>
-      <p id="sessions-error" hidden>Could not load your sessions. <button id="sessions-retry" type="button" class="link">Try again</button></p>
+      <div class="dash-head">
+        <h2>Upcoming sessions</h2>
+        <button id="edit-profile" type="button" class="secondary">Edit profile</button>
+      </div>
+      <p id="sessions-empty" class="muted" hidden>No upcoming sessions.</p>
+      <p id="sessions-error" role="alert" hidden>Could not load your sessions. <button id="sessions-retry" type="button" class="link">Try again</button></p>
       <ul id="sessions"></ul>
-      <button id="edit-profile" type="button" class="link">Edit my profile</button>
     </section>
   </main>
 
