@@ -1,0 +1,103 @@
+// Pure logic for the counselor portal: no DOM, no network, no imports.
+// Everything here is covered by lib.test.mjs. Contract: specs/001-counselor-portal/contracts/lib-module.md
+
+export const FORM_DAYS = ["mon", "tue", "wed", "thu", "fri"];
+export const DAY_LABELS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday" };
+const DURATIONS = [30, 60, 90, 120];
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+const HOUR_MS = 60 * 60 * 1000;
+
+const hasText = (s) => typeof s === "string" && s.trim().length > 0;
+const hasAnyHours = (wh) =>
+  !!wh && typeof wh === "object" && Object.values(wh).some((ranges) => Array.isArray(ranges) && ranges.length > 0);
+
+// The profile fields are filled in (the calendar is a separate question).
+function profileFilled(c) {
+  return hasText(c.name) && hasText(c.bio) && hasText(c.timezone) && hasAnyHours(c.working_hours) &&
+    Array.isArray(c.allowed_durations) && c.allowed_durations.length > 0;
+}
+
+// data-model.md: name, bio, timezone, a working day, a duration, and a connected calendar.
+export function isOnboardingComplete(counselor) {
+  return !!counselor && profileFilled(counselor) && counselor.calendar_connected === true;
+}
+
+// A counselor who finished setup and later lost the calendar stays on their dashboard: the
+// reconnect banner (calendar_connected === false) handles that, not a different screen.
+export function portalState(counselor, hasSession) {
+  if (!hasSession) return "signed-out";
+  if (!counselor) return "needs-calendar";
+  if (!profileFilled(counselor)) return counselor.calendar_connected ? "needs-setup" : "needs-calendar";
+  return counselor.approved === true ? "active" : "awaiting-approval";
+}
+
+// "HH:MM" on a 30-minute step, 00:00 to 23:30, as minutes after midnight (or null).
+function toMinutes(hhmm) {
+  const m = /^([01]\d|2[0-3]):([03]0)$/.exec(hhmm ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+// rows: [{ day, on, start, end, readOnly? }]; existing: the stored object, so other days survive.
+export function serializeWorkingHours(rows, existing = {}) {
+  const out = { ...existing };
+  for (const row of rows) {
+    if (row.readOnly) continue; // more than one range stored: leave it exactly as it is
+    const name = DAY_LABELS[row.day] ?? row.day;
+    if (!row.on) {
+      delete out[row.day];
+      continue;
+    }
+    const start = toMinutes(row.start);
+    const end = toMinutes(row.end);
+    if (start === null || end === null) throw new Error(`${name}: use times on the hour or half hour`);
+    if (start >= end) throw new Error(`${name}: the start must be before the end`);
+    out[row.day] = [[row.start, row.end]];
+  }
+  if (!hasAnyHours(out)) throw new Error("Pick at least one working day");
+  return out;
+}
+
+export function deserializeWorkingHours(obj) {
+  const stored = obj ?? {};
+  return FORM_DAYS.map((day) => {
+    const ranges = Array.isArray(stored[day]) ? stored[day] : [];
+    if (ranges.length === 0) return { day, on: false, start: "09:00", end: "17:00", readOnly: false };
+    return { day, on: true, start: ranges[0][0], end: ranges[0][1], readOnly: ranges.length > 1 };
+  });
+}
+
+export function collectDurations(checked) {
+  const picked = [...new Set((checked ?? []).map(Number))].filter((n) => DURATIONS.includes(n)).sort((a, b) => a - b);
+  if (picked.length === 0) throw new Error("Pick at least one session length");
+  return picked;
+}
+
+export function validatePhoto(file) {
+  if (!file || !PHOTO_TYPES.includes(file.type)) return { ok: false, reason: "Photo must be a JPEG, PNG or WebP image" };
+  if (file.size > PHOTO_MAX_BYTES) return { ok: false, reason: "Photo must be 2 MB or smaller" };
+  return { ok: true, reason: "" };
+}
+
+export function formatSession(session, tz) {
+  const start = new Date(session.start_time);
+  const minutes = Math.round((new Date(session.end_time) - start) / 60000);
+  const when = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+  }).format(start);
+  return { when, length: `${minutes} min`, student: hasText(session.student_name) ? session.student_name.trim() : "A student" };
+}
+
+// Mirrors the server rule for a nicer button only; the server stays the authority.
+export function canCancel(startIso, nowMs) {
+  const diff = new Date(startIso).getTime() - nowMs;
+  if (diff <= 0) return { ok: false, reason: "This session has already started" };
+  if (diff <= HOUR_MS) return { ok: false, reason: "Sessions can only be cancelled more than an hour ahead" };
+  return { ok: true, reason: "" };
+}
+
+export function syncMessage(syncStatus) {
+  return syncStatus === "synced"
+    ? "Cancelled. The calendar event is removed."
+    : "Cancelled. The calendar update is still catching up.";
+}

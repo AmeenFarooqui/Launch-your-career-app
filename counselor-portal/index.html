@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Counselor Portal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Counselor Portal</h1>
+    <div id="account" hidden>
+      <span id="approval-line"></span>
+      <button id="sign-out" type="button" class="link">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Messages and the reconnect banner sit above every view. -->
+  <div id="banner" role="status" hidden></div>
+  <div id="message" role="status" hidden></div>
+
+  <main>
+    <section id="login-view" hidden>
+      <h2 id="login-title">Sign in</h2>
+      <p id="login-text">Sign in with Google. You will be asked to let this site manage calendar events, so student sessions can be added to your calendar with a Meet link.</p>
+      <button id="sign-in" type="button">Sign in with Google</button>
+    </section>
+
+    <section id="onboarding-view" hidden>
+      <h2>Your profile</h2>
+      <form id="profile-form" novalidate>
+        <label>Name <input id="f-name" maxlength="80" required></label>
+        <label>Short bio <textarea id="f-bio" maxlength="500" rows="4" required></textarea></label>
+        <label>Photo (JPEG, PNG or WebP, up to 2 MB)
+          <input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp">
+        </label>
+        <img id="photo-preview" alt="Your photo" hidden>
+        <label>Time zone <select id="f-timezone" required></select></label>
+
+        <fieldset>
+          <legend>Working hours (Monday to Friday)</legend>
+          <div id="hours-rows"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Session lengths you offer</legend>
+          <div id="durations">
+            <label class="inline"><input type="checkbox" value="30"> 30 min</label>
+            <label class="inline"><input type="checkbox" value="60"> 60 min</label>
+            <label class="inline"><input type="checkbox" value="90"> 90 min</label>
+            <label class="inline"><input type="checkbox" value="120"> 120 min</label>
+          </div>
+        </fieldset>
+
+        <button id="save-profile" type="submit">Save profile</button>
+      </form>
+    </section>
+
+    <section id="dashboard-view" hidden>
+      <h2>Upcoming sessions</h2>
+      <p id="sessions-empty" hidden>No upcoming sessions.</p>
+      <p id="sessions-error" hidden>Could not load your sessions. <button id="sessions-retry" type="button" class="link">Try again</button></p>
+      <ul id="sessions"></ul>
+      <button id="edit-profile" type="button" class="link">Edit my profile</button>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

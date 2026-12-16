@@ -1,0 +1,118 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  portalState, isOnboardingComplete, serializeWorkingHours, deserializeWorkingHours,
+  collectDurations, validatePhoto, formatSession, canCancel, syncMessage,
+} from "./lib.mjs";
+
+const full = {
+  name: "Pat", bio: "Hi", timezone: "America/Chicago",
+  working_hours: { mon: [["09:00", "17:00"]] }, allowed_durations: [30],
+  calendar_connected: true, approved: true,
+};
+
+test("portalState covers every state", () => {
+  assert.equal(portalState(null, false), "signed-out");
+  assert.equal(portalState(full, false), "signed-out");
+  assert.equal(portalState(null, true), "needs-calendar");
+  assert.equal(portalState({ calendar_connected: false, working_hours: {}, allowed_durations: [] }, true), "needs-calendar");
+  assert.equal(portalState({ calendar_connected: true, working_hours: {}, allowed_durations: [] }, true), "needs-setup");
+  assert.equal(portalState({ ...full, approved: false }, true), "awaiting-approval");
+  assert.equal(portalState(full, true), "active");
+});
+
+test("a set-up counselor who lost the calendar stays on the dashboard (banner handles it)", () => {
+  assert.equal(portalState({ ...full, calendar_connected: false }, true), "active");
+});
+
+test("isOnboardingComplete needs every field and a connected calendar", () => {
+  assert.equal(isOnboardingComplete(full), true);
+  assert.equal(isOnboardingComplete(null), false);
+  for (const patch of [
+    { name: "  " }, { bio: "" }, { timezone: null }, { working_hours: {} },
+    { working_hours: { mon: [] } }, { allowed_durations: [] }, { calendar_connected: false },
+  ]) assert.equal(isOnboardingComplete({ ...full, ...patch }), false, JSON.stringify(patch));
+});
+
+test("serializeWorkingHours writes one pair per day and drops days turned off", () => {
+  const rows = [
+    { day: "mon", on: true, start: "09:00", end: "12:30" },
+    { day: "tue", on: false, start: "09:00", end: "17:00" },
+  ];
+  assert.deepEqual(serializeWorkingHours(rows, { tue: [["09:00", "10:00"]] }), { mon: [["09:00", "12:30"]] });
+});
+
+test("serializeWorkingHours keeps weekend days and read-only days unchanged", () => {
+  const existing = { sat: [["10:00", "12:00"]], wed: [["09:00", "10:00"], ["13:00", "14:00"]] };
+  const out = serializeWorkingHours(
+    [{ day: "mon", on: true, start: "09:00", end: "10:00" }, { day: "wed", on: true, readOnly: true }],
+    existing,
+  );
+  assert.deepEqual(out, { ...existing, mon: [["09:00", "10:00"]] });
+});
+
+test("serializeWorkingHours refuses reversed hours, off-step times and no days", () => {
+  assert.throws(() => serializeWorkingHours([{ day: "mon", on: true, start: "17:00", end: "09:00" }]), /Monday.*before/);
+  assert.throws(() => serializeWorkingHours([{ day: "tue", on: true, start: "09:00", end: "09:00" }]), /Tuesday/);
+  assert.throws(() => serializeWorkingHours([{ day: "fri", on: true, start: "09:15", end: "10:00" }]), /Friday.*half hour/);
+  assert.throws(() => serializeWorkingHours([{ day: "mon", on: false }]), /at least one working day/);
+});
+
+test("working hours round trip", () => {
+  const stored = { mon: [["08:00", "11:30"]], thu: [["13:00", "17:00"]] };
+  assert.deepEqual(serializeWorkingHours(deserializeWorkingHours(stored), stored), stored);
+});
+
+test("deserializeWorkingHours flags a day with several ranges", () => {
+  const rows = deserializeWorkingHours({ wed: [["09:00", "10:00"], ["13:00", "14:00"]] });
+  assert.equal(rows.length, 5);
+  assert.equal(rows.find((r) => r.day === "wed").readOnly, true);
+  assert.equal(rows.find((r) => r.day === "mon").on, false);
+  assert.equal(deserializeWorkingHours(null).every((r) => !r.on), true);
+});
+
+test("collectDurations sorts, dedupes, and refuses empty or unknown", () => {
+  assert.deepEqual(collectDurations(["60", 30, "60"]), [30, 60]);
+  assert.throws(() => collectDurations([]), /at least one/);
+  assert.throws(() => collectDurations(["45"]), /at least one/);
+});
+
+test("validatePhoto checks type and size", () => {
+  assert.equal(validatePhoto({ type: "image/png", size: 1000 }).ok, true);
+  assert.equal(validatePhoto({ type: "image/gif", size: 1000 }).ok, false);
+  assert.equal(validatePhoto({ type: "image/jpeg", size: 2 * 1024 * 1024 + 1 }).ok, false);
+  assert.equal(validatePhoto({ type: "image/jpeg", size: 2 * 1024 * 1024 }).ok, true);
+  assert.equal(validatePhoto(null).ok, false);
+});
+
+test("formatSession uses the counselor's zone, across a DST change", () => {
+  // 2026-03-08 is the US spring-forward day: 15:00Z is 09:00 CDT, a day earlier 15:00Z is 09:00 CST.
+  const after = formatSession({ start_time: "2026-03-08T15:00:00Z", end_time: "2026-03-08T15:30:00Z", student_name: " Sam " }, "America/Chicago");
+  const before = formatSession({ start_time: "2026-03-07T15:00:00Z", end_time: "2026-03-07T16:00:00Z", student_name: "Sam" }, "America/Chicago");
+  assert.match(after.when, /10:00 AM CDT/);
+  assert.match(before.when, /9:00 AM CST/);
+  assert.equal(after.length, "30 min");
+  assert.equal(before.length, "60 min");
+  assert.equal(after.student, "Sam");
+});
+
+test("formatSession shows a placeholder for a missing name", () => {
+  const s = { start_time: "2026-03-08T15:00:00Z", end_time: "2026-03-08T15:30:00Z" };
+  assert.equal(formatSession({ ...s, student_name: null }, "UTC").student, "A student");
+  assert.equal(formatSession({ ...s, student_name: "  " }, "UTC").student, "A student");
+});
+
+test("canCancel matches the server: strictly more than an hour ahead", () => {
+  const now = Date.parse("2026-12-20T10:00:00Z");
+  assert.equal(canCancel("2026-12-20T09:00:00Z", now).ok, false);
+  assert.equal(canCancel("2026-12-20T10:30:00Z", now).ok, false);
+  assert.equal(canCancel("2026-12-20T11:00:00Z", now).ok, false); // exactly one hour
+  assert.equal(canCancel("2026-12-20T11:00:01Z", now).ok, true);
+  assert.equal(canCancel("2026-12-25T11:00:00Z", now).ok, true);
+  assert.notEqual(canCancel("2026-12-20T09:00:00Z", now).reason, "");
+});
+
+test("syncMessage", () => {
+  assert.match(syncMessage("synced"), /removed/);
+  assert.match(syncMessage("pending"), /catching up/);
+});
