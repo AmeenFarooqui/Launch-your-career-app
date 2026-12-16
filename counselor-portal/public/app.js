@@ -98,6 +98,9 @@ async function route() {
 }
 
 // ---------- onboarding form ----------
+// photo_url holds only the object path "<counselor id>/<file>"; the page builds the address from it.
+const photoSrc = (path) => supabase.storage.from("counselor-photos").getPublicUrl(path).data.publicUrl;
+
 function buildTimezones() {
   const zones = Intl.supportedValuesOf("timeZone");
   const sel = $("f-timezone");
@@ -112,7 +115,7 @@ function fillForm() {
   $("f-name").value = c.name ?? "";
   $("f-bio").value = c.bio ?? "";
   $("f-timezone").value = c.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if (c.photo_url) { $("photo-preview").src = c.photo_url; $("photo-preview").hidden = false; }
+  if (c.photo_url) { $("photo-preview").src = photoSrc(c.photo_url); $("photo-preview").hidden = false; }
   for (const box of $("durations").querySelectorAll("input")) box.checked = (c.allowed_durations ?? []).includes(Number(box.value));
 
   const wrap = $("hours-rows");
@@ -169,7 +172,7 @@ async function saveProfile(event) {
       const path = `${session.user.id}/profile-${Date.now()}.${ext}`;
       const up = await supabase.storage.from("counselor-photos").upload(path, file, { contentType: file.type });
       if (up.error) throw new Error(up.error.message);
-      photo_url = supabase.storage.from("counselor-photos").getPublicUrl(path).data.publicUrl;
+      photo_url = path; // the path we built (not the upload result's fullPath, which includes the bucket name)
     }
 
     // Only profile fields: never approved or calendar_connected (the database refuses those anyway).
