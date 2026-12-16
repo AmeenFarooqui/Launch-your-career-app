@@ -16,7 +16,7 @@ let tokenSent = false;
 
 // ---------- small helpers ----------
 function showView(name) {
-  for (const v of ["login", "onboarding", "dashboard"]) $(`${v}-view`).hidden = v !== name;
+  for (const v of ["login", "onboarding", "dashboard", "load-error"]) $(`${v}-view`).hidden = v !== name;
 }
 
 // One message area, always rendered so screen readers are already watching it. Text is set with
@@ -70,8 +70,9 @@ async function saveCalendarToken(refreshToken) {
 
 async function loadCounselor() {
   const { data, error } = await supabase.from("counselors").select("*").eq("id", session.user.id).maybeSingle();
-  if (error) { showMessage("Could not load your profile. Refresh to try again.", "error"); return; }
+  if (error) { console.error(error); return false; }
   counselor = data;
+  return true;
 }
 
 // ---------- routing ----------
@@ -145,7 +146,8 @@ function fillForm() {
   $("f-bio").value = c.bio ?? "";
   updateBioCount();
   $("f-timezone").value = c.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if (c.photo_url) { $("photo-preview").src = photoSrc(c.photo_url); $("photo-preview").hidden = false; }
+  $("photo-preview").hidden = !c.photo_url; // hide it again when this profile has no photo
+  if (c.photo_url) $("photo-preview").src = photoSrc(c.photo_url);
   for (const box of $("durations").querySelectorAll("input")) box.checked = (c.allowed_durations ?? []).includes(Number(box.value));
 
   const wrap = $("hours-rows");
@@ -161,6 +163,8 @@ function fillForm() {
     div.append(label);
     const start = Object.assign(document.createElement("input"), { type: "time", step: 1800, value: row.start });
     const end = Object.assign(document.createElement("input"), { type: "time", step: 1800, value: row.end });
+    start.setAttribute("aria-label", `${DAY_LABELS[row.day]} start time`);
+    end.setAttribute("aria-label", `${DAY_LABELS[row.day]} end time`);
     if (row.readOnly) {
       // More than one range is stored for this day: show it, do not let the form change it.
       for (const el of [on, start, end]) el.disabled = true;
@@ -254,8 +258,17 @@ async function saveProfile(event) {
       return;
     }
 
+    // The new photo is saved, so the one it replaced can go (never before: a failed save must keep the old photo).
+    const replaced = counselor?.photo_url;
+    if (replaced && replaced !== photo_url) {
+      const del = await supabase.storage.from("counselor-photos").remove([replaced]);
+      if (del.error) console.error("old photo not removed:", del.error);
+    }
     pendingPhoto = null;
-    await loadCounselor();
+    if (!(await loadCounselor())) {
+      showMessage("Your changes were saved, but the page could not reload them. Refresh to see them.", "error");
+      return;
+    }
     showMessage(firstSave
       ? "Saved. An administrator will approve your profile. You will be bookable once approved."
       : "Profile saved.", "ok");
@@ -400,6 +413,9 @@ async function cancelSession(row, actions, s, student, group) {
 }
 // ---------- start ----------
 async function handleSession(next) {
+  // Returning to the tab makes Supabase announce SIGNED_IN again for the same person. Keep the screen
+  // (and any unsaved form) as it is; only take the fresh session object.
+  if (next && session && next.user.id === session.user.id) { session = next; return; }
   session = next;
   counselor = null;
   if (session) {
@@ -410,10 +426,17 @@ async function handleSession(next) {
       await saveCalendarToken(token);
       if (!session) return; // a 401 signed us out
     }
-    await loadCounselor();
+    if (!(await loadCounselor())) {
+      renderProgress(null);
+      $("account").hidden = false;
+      showView("load-error"); // not a calendar problem, so do not route with an empty profile
+      $("load-error-view").querySelector("h2").focus?.();
+      return;
+    }
   }
   await route();
 }
+$("load-retry").onclick = async () => { clearMessage(); if (await loadCounselor()) await route(); };
 
 $("sign-in").onclick = signIn;
 $("sign-out").onclick = () => { clearMessage(); supabase.auth.signOut(); };

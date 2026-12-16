@@ -92,6 +92,43 @@ try {
   await page.locator(".session", { hasText: "Alexandria" }).locator("button.quiet").click();
   await page.keyboard.press("Enter"); // Keep is focused
   check("after Cancel then Keep, the filled Join stays on the same session", JSON.stringify(await ownerOf()) === '["Alexandria Montgomery-Featherstonehaugh"]', JSON.stringify(await ownerOf()));
+  // ---- review fixes: tab return, profile load failure, save then failed reload, accessible time inputs ----
+  page = await openAs(browser, "b");
+  await page.waitForSelector("#f-name");
+  check("each working-hours time box has its own name", await page.$$eval("#hours-rows input[type=time]", (n) => n.length > 0 && n.every((i) => /^\w+day (start|end) time$/.test(i.getAttribute("aria-label") ?? ""))));
+  await page.fill("#f-name", "Typed but not saved");
+  // supabase-js announces SIGNED_IN again when the tab becomes visible; that must not reset the form
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); });
+  await page.waitForTimeout(1500);
+  check("coming back to the tab keeps the unsaved form", (await page.inputValue("#f-name")) === "Typed but not saved" && await page.isVisible("#onboarding-view"), await page.inputValue("#f-name"));
+  // save succeeds but the reload afterwards fails: do not say "saved" as if all is well
+  let patched = false;
+  await page.route("**/rest/v1/counselors*", (r) => {
+    if (r.request().method() === "PATCH") { patched = true; return r.fulfill({ status: 204, body: "" }); } // stubbed, so b stays unsaved for later checks
+    return patched ? r.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : r.continue();
+  });
+  await page.fill("#f-bio", "Hello");
+  await page.check("#hours-rows .hours-row:first-child input[type=checkbox]");
+  await page.check('#durations input[value="60"]');
+  await page.click("#save-profile");
+  await page.waitForTimeout(1500);
+  const note = await page.textContent("#message-text");
+  check("a failed reload after a save is reported, not hidden behind a success", /saved, but the page could not reload/i.test(note) && !/^Saved\./.test(note), note);
+  await page.close();
+
+  page = await browser.newPage();
+  let down = true;
+  await page.route("**/rest/v1/counselors*", (r) => (down ? r.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : r.continue()));
+  await page.goto("http://localhost:3001/harness.html?who=a"); await page.waitForURL("**/index.html");
+  await page.waitForSelector("#load-error-view:not([hidden])");
+  check("a profile that will not load gets its own retry card, not the calendar sign-in", !(await page.isVisible("#login-view")) && (await page.textContent("#load-error-view")).includes("could not load your profile"));
+  down = false;
+  await page.click("#load-retry");
+  await page.waitForSelector(".session");
+  check("Try again recovers to the dashboard", await page.isVisible("#dashboard-view") && !(await page.isVisible("#load-error-view")));
+  await page.close();
   // ---- T039: notices, form errors, sign-in card ----
   page = await openAs(browser, "a");
   await page.waitForSelector(".session");
@@ -188,7 +225,22 @@ try {
   const retryRow = (await (await fetch(`${env.url}/rest/v1/counselors?select=id&name=like.Retry%20Person*&order=created_at.desc&limit=1`, { headers: { apikey: env.secret, authorization: `Bearer ${env.secret}` } })).json())[0];
   const retryFiles = await (await fetch(`${env.url}/storage/v1/object/list/counselor-photos`, { method: "POST", headers: { apikey: env.secret, authorization: `Bearer ${env.secret}`, "content-type": "application/json" }, body: JSON.stringify({ prefix: retryRow.id + "/", limit: 10 }) })).json();
   check("a failed save then a retry leaves exactly one photo file in the bucket", retryFiles.length === 1, JSON.stringify(retryFiles.map((f) => f.name)));
-  page = await browser.newPage();
+  // replacing a photo on purpose: a failed save keeps the old file, a successful one deletes it
+  const listFiles = async () => (await (await fetch(`${env.url}/storage/v1/object/list/counselor-photos`, { method: "POST", headers: { apikey: env.secret, authorization: `Bearer ${env.secret}`, "content-type": "application/json" }, body: JSON.stringify({ prefix: retryRow.id + "/", limit: 10 }) })).json()).map((f) => f.name);
+  const oldName = (await listFiles())[0];
+  await page.click("#edit-profile");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  await page.setInputFiles("#f-photo", { name: "new.png", mimeType: "image/png", buffer: png });
+  failOnce = true;
+  await page.click("#save-profile");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  check("a failed save of a replacement photo keeps the old file", (await listFiles()).includes(oldName));
+  const replacePatch = page.waitForResponse((r) => r.url().includes("counselors") && r.request().method() === "PATCH");
+  await page.click("#save-profile");
+  await replacePatch;
+  await page.waitForTimeout(800);
+  const after = await listFiles();
+  check("a successful replacement deletes the old photo and keeps only the new one", after.length === 1 && after[0] !== oldName, JSON.stringify(after));  page = await browser.newPage();
   await page.goto("http://localhost:3001/index.html"); await page.waitForSelector("#login-view:not([hidden])");
   const card = await page.textContent("#login-view");
   check("sign-in card: three permissions, what we do with them, and the accurate privacy line", (await page.$$("#login-view .perms li")).length === 3 && card.includes("View and edit events on all your calendars") && card.includes("View your availability in your calendars") && card.includes("never shows student or guardian contact details") && card.includes("does list them") && (await page.textContent("#sign-in")) === "Continue with Google");

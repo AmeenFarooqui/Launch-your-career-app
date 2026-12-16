@@ -31,6 +31,8 @@ export class GoogleTokenError extends Error {
 export interface GoogleAccess {
   accessToken: string;
   accountId: string | null;
+  // The permissions Google says this token holds (space separated), when it said.
+  scope?: string;
 }
 
 export async function getAccessToken(
@@ -64,7 +66,7 @@ export async function getGoogleAccess(
     }
     throw new Error(`Google token refresh failed: ${data.error}`);
   }
-  return { accessToken: data.access_token, accountId: accountIdFromIdToken(data.id_token, clientId) };
+  return { accessToken: data.access_token, accountId: accountIdFromIdToken(data.id_token, clientId), scope: data.scope };
 }
 
 export async function freeBusyQuery(

@@ -3,6 +3,7 @@
 -- 1. The session list gains meet_link. `create or replace` cannot change a function's returned
 --    columns, so drop and recreate it, and repeat the grants (a new function starts with defaults).
 --    meet_link is null while calendar sync is pending; the page hides Join then.
+--    A session stays listed until it ENDS (not until it starts), so the counselor can still Join one that is under way.
 drop function if exists public.counselor_upcoming_sessions();
 
 create function public.counselor_upcoming_sessions()
@@ -17,7 +18,7 @@ as $$
   left join public.profiles p on p.id = b.student_id
   where b.counselor_id = auth.uid()
     and b.status = 'confirmed'
-    and b.start_time > now()
+    and b.end_time > now()
   order by b.start_time;
 $$;
 
@@ -39,3 +40,10 @@ where photo_url is not null and photo_url !~ ('^' || id::text || '/[A-Za-z0-9_-]
 alter table public.counselors
   add constraint counselor_photo_is_own_path
   check (photo_url is null or photo_url ~ ('^' || id::text || '/[A-Za-z0-9_-][A-Za-z0-9._-]*$'));
+
+-- 3. Deleting a replaced photo. Storage must be able to SEE a file before it will delete it, so a counselor
+--    needs to read their own folder (and only that). The bucket is public, so this exposes nothing new.
+--    This is safe now that uploads use a fresh name each time (the earlier upsert problem is gone).
+create policy "Counselors see photos in their own folder"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text);

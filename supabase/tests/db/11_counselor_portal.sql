@@ -69,9 +69,16 @@ insert into public.bookings (student_id, counselor_id, start_time, end_time, goo
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() + interval '6 days', now() + interval '6 days 30 minutes', 'e5', 'confirmed'),
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() + interval '4 days', now() + interval '4 days 30 minutes', 'e2', 'cancelled'),
   ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() - interval '3 days', now() - interval '3 days' + interval '30 minutes', 'e3', 'confirmed'),
-  ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c2', now() + interval '5 days', now() + interval '5 days 30 minutes', 'e4', 'confirmed');
+  ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c2', now() + interval '5 days', now() + interval '5 days 30 minutes', 'e4', 'confirmed'),
+  -- under way (started 10 minutes ago, ends in 20): must still be listed so Join stays available
+  ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() - interval '10 minutes', now() + interval '20 minutes', 'e6', 'confirmed'),
+  -- already ended (an hour ago; far enough back to clear the buffer around e6): must be gone
+  ('00000000-0000-0000-0000-0000000011a1', '00000000-0000-0000-0000-0000000011c1', now() - interval '90 minutes', now() - interval '60 minutes', 'e7', 'confirmed');
 
-update public.bookings set meet_link = 'https://meet.google.com/abc-defg-hij' where google_event_id = 'e1';
+update public.bookings set meet_link = 'https://meet.google.com/abc-defg-hij' where google_event_id in ('e1', 'e6');
+
+-- a photo in counselor c2's folder, put there before we switch to c1
+insert into storage.objects (bucket_id, name) values ('counselor-photos', '00000000-0000-0000-0000-0000000011c2/theirs.png');
 
 -- act as counselor c1
 set local role authenticated;
@@ -81,11 +88,12 @@ do $$
 declare r record; n integer;
 begin
   select count(*) into n from public.counselor_upcoming_sessions();
-  assert n = 2, 'only the caller''s two upcoming confirmed sessions';
+  assert n = 3, 'the caller''s two upcoming sessions plus the one under way; the one that just ended and the other counselor''s are not listed';
+  assert (select s.id from public.counselor_upcoming_sessions() s limit 1) = (select id from public.bookings where google_event_id = 'e6'), 'the session under way comes first';
   select * into r from public.counselor_upcoming_sessions();
   assert r.student_name = 'Sam', 'student name shown';
   assert r.meet_link = 'https://meet.google.com/abc-defg-hij', 'the meeting link is returned';
-  assert (select s.meet_link from public.counselor_upcoming_sessions() s offset 1 limit 1) is null, 'a session with no link yet returns null, not an error';
+  assert (select s.meet_link from public.counselor_upcoming_sessions() s offset 2 limit 1) is null, 'a session with no link yet returns null, not an error';
   assert to_jsonb(r) ?& array['id', 'start_time', 'end_time', 'student_name', 'meet_link'] and (select count(*) from jsonb_object_keys(to_jsonb(r))) = 5,
     'exactly the five columns, no student email';
 
@@ -95,6 +103,10 @@ begin
     insert into storage.objects (bucket_id, name, owner) values ('counselor-photos', '00000000-0000-0000-0000-0000000011c2/me.png', auth.uid());
     assert false, 'writing into someone else''s folder must be refused';
   exception when insufficient_privilege then null; end;
+
+  -- reading photo rows: own folder only (Storage needs this to delete a replaced photo; the delete itself is checked in the browser checks, since SQL deletes on storage are blocked)
+  assert (select count(*) from storage.objects where bucket_id = 'counselor-photos' and name like '00000000-0000-0000-0000-0000000011c1/%') >= 1, 'a counselor can see their own photo rows';
+  assert (select count(*) from storage.objects where bucket_id = 'counselor-photos' and name like '00000000-0000-0000-0000-0000000011c2/%') = 0, 'and cannot see another counselor''s';
 
   -- cannot approve self (RLS check turns it into a refusal or a zero-row update)
   begin

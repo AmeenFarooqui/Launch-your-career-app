@@ -130,7 +130,13 @@ export function formatSession(session, tz) {
     timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
   }).format(start);
   // Time only, for rows under a day heading. Same zone rules as `when`, so a DST day reads correctly.
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(start);
+  const clock = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  let time = clock.format(start);
+  // When clocks go back, one hour of local time happens twice. Show CDT/CST etc. only then, so the two stay distinguishable.
+  const t = start.getTime();
+  if (clock.format(t - 3600000) === time || clock.format(t + 3600000) === time) {
+    time += " " + new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(start).find((p) => p.type === "timeZoneName").value;
+  }
   return { when, time, minutes, length: `${minutes} min`, student: hasText(session.student_name) ? session.student_name.trim() : "A student" };
 }
 

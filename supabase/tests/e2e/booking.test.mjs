@@ -537,6 +537,13 @@ try {
     }
   });
 
+  await test("a token missing a calendar permission cannot be saved (FR-003)", async () => {
+    for (const t of ["no-calendar", "no-freebusy"]) {
+      const r = await call("save-calendar-token", { refresh_token: t }, TOKEN);
+      eq(r.status, 400, `${t} refused`);
+      ok(/calendar permissions/.test(JSON.stringify(r.body)), `${t} message names the permissions`);
+    }
+  });
   await test("a token without an account (no openid scope) cannot be saved", async () => {
     const r = await call("save-calendar-token", { refresh_token: "no-openid" }, TOKEN);
     eq(r.status, 400, `status (${JSON.stringify(r.body)})`);

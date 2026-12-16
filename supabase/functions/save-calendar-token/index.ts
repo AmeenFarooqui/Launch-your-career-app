@@ -3,6 +3,11 @@ import { getGoogleAccess, GoogleTokenError } from "../_shared/google-calendar.ts
 import { HttpError, json, readJson, requireString, safe } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/auth.ts";
 
+const REQUIRED_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/calendar.freebusy",
+];
+
 Deno.serve(safe(async (req) => {
   const user = await requireUser(req);
 
@@ -13,14 +18,22 @@ Deno.serve(safe(async (req) => {
   // The account is read from Google's answer for THIS token, never from the Supabase login, which
   // could be a different Google account than the one that granted the token.
   let accountId: string | null;
+  let scope: string | undefined;
   try {
-    ({ accountId } = await getGoogleAccess(refresh_token));
+    ({ accountId, scope } = await getGoogleAccess(refresh_token));
   } catch (error) {
     if (error instanceof GoogleTokenError) throw new HttpError(400, "That Google token is not valid");
     throw error;
   }
   if (!accountId) {
     throw new HttpError(400, "Google did not say which account this token belongs to. Reconnect and include the openid permission.");
+  }
+
+  // The counselor can untick a permission on Google's screen. Without both calendar permissions,
+  // availability checks and bookings would fail later, so refuse to mark them connected now.
+  const granted = (scope ?? "").split(" ");
+  if (!REQUIRED_SCOPES.every((s) => granted.includes(s))) {
+    throw new HttpError(400, "Google did not grant calendar access. Reconnect and allow both calendar permissions.");
   }
 
   const admin = adminClient();

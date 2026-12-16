@@ -14,8 +14,8 @@ Deno.test("getGoogleAccess - the account comes from the id_token in the SAME tok
   Deno.env.set("GOOGLE_CLIENT_ID", "client-1");
   const b64 = (o: unknown) => btoa(JSON.stringify(o));
   const idToken = `${b64({})}.${b64({ iss: "https://accounts.google.com", aud: "client-1", sub: "acct-9" })}.sig`;
-  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t", id_token: idToken })), { accessToken: "t", accountId: "acct-9" });
-  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t" })), { accessToken: "t", accountId: null }, "no openid scope: unknown");
+  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t", id_token: idToken, scope: "openid x" })), { accessToken: "t", accountId: "acct-9", scope: "openid x" });
+  assertEquals(await getGoogleAccess("r", fakeFetch(200, { access_token: "t" })), { accessToken: "t", accountId: null, scope: undefined }, "no openid scope: unknown");
 });
 
 Deno.test("deleteBookingEvent - a 404 is only a deletion on the account the booking was made on", async () => {

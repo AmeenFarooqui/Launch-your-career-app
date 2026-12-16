@@ -85,6 +85,14 @@ test("validatePhoto checks type and size", () => {
   assert.equal(validatePhoto(null).ok, false);
 });
 
+test("formatSession tells the two 1:30 AMs of a clock-change night apart, and only then", () => {
+  const f = (iso) => formatSession({ start_time: iso, end_time: iso, student_name: "S" }, "America/Chicago").time;
+  assert.equal(f("2027-11-07T06:30:00Z"), "1:30 AM CDT");
+  assert.equal(f("2027-11-07T07:30:00Z"), "1:30 AM CST");
+  assert.equal(f("2027-11-07T09:00:00Z"), "3:00 AM", "an ordinary time carries no zone name");
+  assert.equal(f("2027-03-14T08:30:00Z"), "3:30 AM", "the skipped hour in spring does not repeat, so no zone name");
+});
+
 test("formatSession uses the counselor's zone, across a DST change", () => {
   // 2026-03-08 is the US spring-forward day: 15:00Z is 09:00 CDT, a day earlier 15:00Z is 09:00 CST.
   const after = formatSession({ start_time: "2026-03-08T15:00:00Z", end_time: "2026-03-08T15:30:00Z", student_name: " Sam " }, "America/Chicago");

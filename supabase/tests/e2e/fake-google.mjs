@@ -60,7 +60,7 @@ export function startFakeGoogle(port = 54399) {
       const sub = body.refresh_token.startsWith("other") ? "someone-else" : "cal-e2e";
       const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
       const id_token = `${b64({ alg: "none" })}.${b64({ iss: "https://accounts.google.com", aud: body.client_id, sub })}.x`;
-      return send(res, 200, { access_token: `stub-access:${sub}`, expires_in: 3600, ...(body.refresh_token === "no-openid" ? {} : { id_token }) });
+      return send(res, 200, { access_token: `stub-access:${sub}`, expires_in: 3600, ...(body.refresh_token === "no-openid" ? {} : { id_token }), scope: `openid ${body.refresh_token === "no-calendar" ? "" : "https://www.googleapis.com/auth/calendar.events"} ${body.refresh_token === "no-freebusy" ? "" : "https://www.googleapis.com/auth/calendar.freebusy"}`.replace(/ +/g, " ") });
     }
     // Which account a request acts as. Each account sees only the events on its own calendar.
     const account = (req.headers.authorization ?? "").split(":")[1] ?? "cal-e2e";
