@@ -294,11 +294,13 @@ async function loadSessions({ quiet = false } = {}) {
   list.removeAttribute("aria-busy");
   if (error) { list.replaceChildren(); $("sessions-error").hidden = false; return; }
   list.replaceChildren();
+  primaryJoinTaken = false;
+  $("tz-note").hidden = data.length === 0; // the zone note only matters when there are sessions to read
   const empty = $("sessions-empty");
   empty.hidden = data.length > 0;
   empty.textContent = counselor.approved
     ? "No upcoming sessions. New bookings appear here."
-    : "Students can book you once an administrator approves your profile.";
+    : "Students can book you once an administrator approves your profile. You can still edit your profile while you wait.";
   for (const group of groupByDay(data, counselor.timezone, Date.now())) {
     const li = el("li", "day-group");
     li.append(el("h3", "day-heading", group.label));
@@ -309,18 +311,21 @@ async function loadSessions({ quiet = false } = {}) {
   }
 }
 
+let primaryJoinTaken = false; // only the next session's Join is the filled primary button
 function sessionRow(s) {
   const { time, minutes, length, student } = formatSession(s, counselor.timezone);
   const row = el("li", "session");
   row.dataset.id = s.id; // so focus can be put back on this session after the list is re-read
   row.append(el("div", "time", time));
 
+  // The name and the length each get their own column, so the bars line up down the day and can be compared.
   // The bar is decoration (the length is always written next to it), so screen readers skip it.
-  const who = el("div", "who");
+  row.append(el("div", "name", student));
+  const len = el("div", "len");
   const bar = el("span", `bar len-${lengthStep(minutes)}`);
   bar.setAttribute("aria-hidden", "true");
-  who.append(el("span", "name", student), bar, el("span", "len-text small", length));
-  row.append(who);
+  len.append(bar, el("span", "len-text small", length));
+  row.append(len);
 
   const actions = el("div", "actions");
   row.append(actions);
@@ -333,13 +338,14 @@ function showIdleActions(row, actions, s, student) {
   actions.replaceChildren();
   const link = joinUrl(s.meet_link);
   if (link) {
-    const a = el("a", "join", "Join");
+    const a = el("a", primaryJoinTaken ? "join alt" : "join", "Join");
+    primaryJoinTaken = true;
     a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer";
     a.setAttribute("aria-label", `Join session with ${student}`);
     actions.append(a);
   }
   const can = canCancel(s.start_time, Date.now());
-  const btn = el("button", "danger", "Cancel session");
+  const btn = el("button", "quiet", "Cancel session");
   btn.type = "button";
   btn.setAttribute("aria-label", `Cancel session with ${student}`);
   if (can.ok) {
@@ -389,7 +395,7 @@ async function cancelSession(row, actions, s, student, group) {
   }
   await loadSessions({ quiet: true }); // always re-read, so a second tab never leaves a stale cancellable row
   // The re-read rebuilt every row, so after a refusal put focus back on this session's Cancel button.
-  if (error) document.querySelector(`.session[data-id="${s.id}"] button.danger`)?.focus();
+  if (error) document.querySelector(`.session[data-id="${s.id}"] button.quiet`)?.focus();
 }
 // ---------- start ----------
 async function handleSession(next) {

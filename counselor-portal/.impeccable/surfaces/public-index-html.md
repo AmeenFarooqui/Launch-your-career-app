@@ -13,7 +13,7 @@ OWN-WORLD: Deep-purple header band (#5C0097), lavender ground (#F4EEFB), white c
 
 STORY: The counselor signs in, finishes setup in one sitting, then opens the portal to see upcoming sessions grouped by day. They join the next one, or cancel one deliberately, and fix a lost calendar in one click.
 
-FIRST VIEWPORT: Header band with the app name "Launch Your Career" and "Counselor Portal" beside it, a status chip and Sign out. Below it, in one 760px column: the progress line, the heading "Upcoming sessions" with Edit profile at the right, then the first day group ("Today") with its rows. Each row has time, student name, length bar with the length written, Join, and Cancel. The reconnect banner, when needed, sits directly under the header.
+FIRST VIEWPORT: Header band with the app name "Launch Your Career" and "Counselor Portal" beside it, a status chip and Sign out. Below it, in one 760px column: the setup progress line (only while setup or approval is unfinished; an approved counselor sees none), the heading "Upcoming sessions" with Edit profile at the right, then the first day group ("Today") with its rows. Each row has time, student name, a length bar in its own column with the length written, Join, and a quiet Cancel. Only the next session's Join is the filled primary button; the others are outlined. The reconnect banner, when needed, sits directly under the header.
 
 FORM: Simple agenda, dealt index 1 of 5,4,1, seed:247e6b21a2ac8495. Mode: Operate.
 

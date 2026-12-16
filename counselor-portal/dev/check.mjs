@@ -24,13 +24,13 @@ try {
   const rows = await page.$$(".session");
   check("5 rows", rows.length === 5, String(rows.length));
   const reason = await rows[0].$eval(".reason", (n) => n.textContent).catch(() => null);
-  check("under an hour: Cancel disabled, reason written beside it", !!reason && /too late to cancel/.test(reason) && await rows[0].$eval("button.danger", (b) => b.disabled), String(reason));
+  check("under an hour: Cancel disabled, reason written beside it", !!reason && /too late to cancel/.test(reason) && await rows[0].$eval("button.quiet", (b) => b.disabled), String(reason));
   const bars = await page.$$eval(".session .bar", (n) => n.map((b) => [b.className, b.getAttribute("aria-hidden")]));
   check("length bars use the four steps, hidden from screen readers", ["len-30", "len-60", "len-90", "len-120"].every((c) => bars.some(([cls]) => cls.includes(c))) && bars.every(([, h]) => h === "true"));
   check("length written in words next to every bar", (await page.$$eval(".len-text", (n) => n.map((x) => x.textContent))).join() === "30 min,60 min,90 min,120 min,30 min");
 
   // two-step cancel on row 2
-  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click());
   check("step one: question shown, focus on Keep", (await page.$eval(".confirm-text", (n) => n.textContent)) === "Cancel this session?" && (await page.evaluate(() => document.activeElement.textContent)) === "Keep");
   check("the question is an alert", await page.$eval(".confirm-text", (n) => n.getAttribute("role") === "alert"));
   await page.keyboard.press("Enter");
@@ -38,7 +38,7 @@ try {
 
   // refusal (409): message, row kept, and focus back on the same session's Cancel AFTER the re-read
   await page.route("**/functions/v1/cancel-booking", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That session can no longer be cancelled" }) }));
-  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click());
   const reread = settled(page);
   await page.click(".confirm button.danger");
   await page.waitForFunction(() => document.getElementById("message-text").textContent);
@@ -53,7 +53,7 @@ try {
     await fetch(`${env.url}/rest/v1/bookings?id=eq.${id}`, { method: "PATCH", headers: { apikey: env.secret, authorization: `Bearer ${env.secret}`, "content-type": "application/json" }, body: JSON.stringify({ status: "cancelled" }) });
     r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, sync_status: "pending" }) });
   });
-  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click());
   await page.click(".confirm button.danger");
   await page.waitForFunction(() => document.querySelectorAll(".session").length === 4);
   await page.waitForFunction(() => document.getElementById("message-text").textContent);
@@ -66,7 +66,7 @@ try {
   // ---- other states ----
   page = await openAs(browser, "c");
   await page.waitForSelector("#sessions-empty:not([hidden])");
-  check("awaiting approval: empty text and progress on step 3", (await page.textContent("#sessions-empty")) === "Students can book you once an administrator approves your profile." && (await page.getAttribute("#progress li:last-child", "aria-current")) === "step");
+  check("awaiting approval: empty text and progress on step 3", (await page.textContent("#sessions-empty")).startsWith("Students can book you once an administrator approves your profile.") && (await page.getAttribute("#progress li:last-child", "aria-current")) === "step");
 
   page = await browser.newPage();
   let fail = true;
@@ -89,7 +89,7 @@ try {
   const live = await page.evaluate(() => ["message", "banner"].map((id) => ({ role: document.getElementById(id + "-text").getAttribute("role"), display: getComputedStyle(document.getElementById(id)).display, textDisplay: getComputedStyle(document.getElementById(id + "-text")).display })));
   check("message and banner live regions are rendered from load (never display:none)", live.every((l) => l.role === "status" && l.display !== "none" && l.textDisplay !== "none"), JSON.stringify(live));
   await page.route("**/functions/v1/cancel-booking", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That session can no longer be cancelled" }) }));
-  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click());
   await page.click(".confirm button.danger");
   await page.waitForFunction(() => document.getElementById("message-text").textContent);
   check("an error has a visible Dismiss button", await page.isVisible("#message-dismiss"));
@@ -97,7 +97,7 @@ try {
   check("Dismiss clears the message and focus moves to the page, not the void", (await page.textContent("#message-text")) === "" && (await page.evaluate(() => document.activeElement.id)) === "main");
   await page.waitForTimeout(300); // let the quiet re-read after the refusal finish
   // a next action clears an old message: show an error, then open Edit profile
-  await (await page.$$(".session"))[1].$eval("button.danger", (b) => b.click());
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click());
   await page.click(".confirm button.danger");
   await page.waitForFunction(() => document.getElementById("message-text").textContent);
   await page.waitForTimeout(300);

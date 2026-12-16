@@ -26,6 +26,10 @@
 }
 
 * { box-sizing: border-box; }
+::selection { background: var(--chip); color: var(--chip-ink); }
+input, textarea, select { caret-color: var(--primary); }
+a, button.link, button.link-light { text-underline-offset: 3px; }
+:root { color-scheme: light; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: 88px; } /* the sticky Save button must never cover a focused field */
 body { margin: 0; font: 16px/1.5 var(--font); color: var(--ink); background: var(--ground); }
 h1, h2, h3 { line-height: 1.2; margin: 0; text-wrap: balance; }
@@ -53,6 +57,7 @@ header :focus-visible { outline-color: #ffffff; }
 main { max-width: 760px; margin: 0 auto; padding: 24px 16px 96px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 .muted { color: var(--muted); font-size: .875rem; }
+.empty { color: var(--ink); font-size: 1rem; margin-top: 12px; }
 
 /* ---------- messages and banner ----------
    Both stay rendered (collapsed, not display:none) while empty, so screen readers keep watching them. */
@@ -70,6 +75,8 @@ button:hover { background: #7300bd; }
 button:disabled { opacity: .55; cursor: default; }
 button.secondary { background: #fff; color: var(--header); border-color: var(--header); }
 button.secondary:hover { background: var(--ground); }
+button.quiet { background: none; color: var(--err); border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+button.quiet:hover { background: var(--err-tint); }
 button.danger { background: #fff; color: var(--err); border-color: var(--err); }
 button.danger:hover { background: var(--err-tint); }
 button.link, button.link-light { background: none; border: 0; padding: 0 4px; min-height: 44px; text-decoration: underline; }
@@ -87,12 +94,16 @@ button.link:hover, button.link-light:hover { background: none; }
 .small { color: var(--muted); font-size: .875rem; }
 
 /* ---------- forms ---------- */
+.card > h2 { margin-bottom: 16px; }
 form .section { margin-bottom: 28px; }
+form .section + .section { border-top: 1px solid var(--line); padding-top: 24px; }
 form .section > h3 { font-size: 1rem; margin-bottom: 12px; }
 label { display: block; margin: 14px 0; font-weight: 600; }
 label.inline { display: inline-flex; align-items: center; gap: 8px; margin: 0 16px 8px 0; font-weight: 400; min-height: 44px; }
 input:not([type=checkbox]):not([type=file]), textarea, select { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; min-height: 44px; font: inherit; color: var(--ink); background: #fff; border: 1px solid #8a7a99; border-radius: 8px; }
 input[type=file] { display: block; margin-top: 6px; font: inherit; }
+input[type=file]::file-selector-button { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 18px; margin-right: 12px; border-radius: 8px; border: 1px solid var(--header); background: #fff; color: var(--header); cursor: pointer; }
+input[type=file]::file-selector-button:hover { background: var(--ground); }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 20px; padding: 12px 16px; }
 legend { font-weight: 700; padding: 0 6px; }
@@ -116,9 +127,9 @@ input[aria-invalid=true], textarea[aria-invalid=true], select[aria-invalid=true]
 .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .day-heading { font-size: .875rem; font-weight: 700; color: var(--header); margin: 20px 0 8px; }
 #sessions, .day-list { list-style: none; padding: 0; margin: 0; }
-.session { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 8px 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 8px; }
+.session { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 10.5rem 14.5rem; /* every column fixed except the name, so bars line up down the whole list */ gap: 8px 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 8px; }
 .session .time { font-weight: 700; font-variant-numeric: tabular-nums; }
-.session .who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.session .len { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .session .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .session .name { font-weight: 600; overflow-wrap: anywhere; }
 /* width:0 + min-width:100% lets the reason wrap under the buttons without widening the actions column. */
@@ -127,17 +138,21 @@ input[aria-invalid=true], textarea[aria-invalid=true], select[aria-invalid=true]
 .confirm-text { font-weight: 700; color: var(--err); margin-right: 4px; }
 .day-group { margin: 0; }
 #dash-title:focus { outline: none; }
-.bar { display: inline-block; height: 10px; border-radius: 5px; background: var(--len-30); width: 30px; }
-.bar.len-60 { background: var(--len-60); width: 60px; }
-.bar.len-90 { background: var(--len-90); width: 90px; }
-.bar.len-120 { background: var(--len-120); width: 120px; }
+.bar { display: inline-block; height: 10px; border-radius: 5px; background: var(--len-30); width: 25px; }
+.bar.len-60 { background: var(--len-60); width: 50px; }
+.bar.len-90 { background: var(--len-90); width: 75px; }
+.bar.len-120 { background: var(--len-120); width: 100px; }
 .skeleton { height: 64px; border-radius: var(--radius); background: #ebe0f6; margin-bottom: 8px; }
 a.join:hover { background: #7300bd; }
+a.join.alt { background: #fff; color: var(--header); border: 1px solid var(--header); }
+a.join.alt:hover { background: var(--ground); }
 a.join { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 600; text-decoration: none; }
 
 /* ---------- phone ---------- */
 @media (max-width: 600px) {
-  .top { padding: 12px 16px; }
+  .top { padding: 12px 16px; flex-wrap: nowrap; }
+  .brand { flex-direction: column; align-items: flex-start; gap: 0; }
+  #account { gap: 8px; }
   main { padding: 16px 12px 96px; }
   .card { padding: 16px; }
   .session { grid-template-columns: 1fr; }
@@ -147,7 +162,7 @@ a.join { display: inline-flex; align-items: center; min-height: 44px; padding: 1
   .notice.on { padding-block: 12px; }
   .hours-row .day { width: 100%; }
   /* Save stays reachable while the form scrolls. */
-  #save-profile { position: sticky; bottom: 12px; width: 100%; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+  #save-profile { position: sticky; bottom: 12px; width: 100%; box-shadow: 0 0 0 12px var(--card); } /* a solid card-colored backing, so it never floats over text */
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
