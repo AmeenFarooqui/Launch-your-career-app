@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T00:00:00Z",
+  "title": "Design System: Launch Your Career Counselor Portal",
+  "extensions": {
+    "colorMeta": {
+      "header-purple": { "role": "primary", "displayName": "Header Purple", "canonical": "#5c0097", "tonalRamp": ["#1d0030", "#33005a", "#5c0097", "#7a2bb5", "#9a5ccb", "#bb8fe0", "#d9c0f0", "#f0e5f8"] },
+      "action-violet": { "role": "primary", "displayName": "Action Violet", "canonical": "#8800de", "tonalRamp": ["#2a0047", "#4c0085", "#7300bd", "#8800de", "#a33fe8", "#be76ef", "#d9adf5", "#efdafb"] },
+      "lavender-ground": { "role": "neutral", "displayName": "Lavender Ground", "canonical": "#f4eefb", "tonalRamp": ["#2d2f2f", "#5d6065", "#8a7a99", "#b9a9c9", "#d3c4e3", "#e1d3f0", "#ece1f7", "#f4eefb"] },
+      "len-30": { "role": "signature", "displayName": "Length 30", "canonical": "#a96be3", "tonalRamp": ["#4c0a85", "#6e1fb5", "#8a3fd1", "#a96be3", "#bc8aeb", "#cfaaf1", "#e1caf7", "#f1e6fb"] },
+      "err-red": { "role": "status", "displayName": "Error Red", "canonical": "#b3001f", "tonalRamp": ["#3d0009", "#7a0016", "#b3001f", "#d33a52", "#e56f80", "#f0a3ae", "#f8cfd5", "#fde7e5"] },
+      "ok-green": { "role": "status", "displayName": "OK Green", "canonical": "#006b0a", "tonalRamp": ["#022a05", "#064a0d", "#006b0a", "#2f8c3a", "#63ad6c", "#9acba0", "#c8e3cb", "#e3f4e6"] }
+    },
+    "typographyMeta": {
+      "brand": { "displayName": "Brand", "purpose": "App name in the header band." },
+      "headline": { "displayName": "Headline", "purpose": "Card and page headings." },
+      "title": { "displayName": "Title", "purpose": "Form section headings and list titles." },
+      "body": { "displayName": "Body", "purpose": "Paragraphs and form text." },
+      "label": { "displayName": "Label", "purpose": "Form labels and button text." },
+      "small": { "displayName": "Small", "purpose": "Helper text, day headings, field errors." },
+      "chip": { "displayName": "Chip", "purpose": "Status chip and progress steps." }
+    },
+    "shadows": [
+      { "name": "sticky-save-backing", "value": "0 0 0 12px #ffffff", "purpose": "Solid card-coloured backing behind the sticky phone Save button; not an elevation style." }
+    ],
+    "motion": [
+      { "name": "control-fade", "value": "background-color 150ms, border-color 150ms", "purpose": "Button hover and border changes; all motion is disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action per screen, such as the next session's Join.",
+      "html": "<button class=\"ds-btn\">Join</button>",
+      "css": ".ds-btn{font:600 16px/1.5 system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid transparent;background:#8800de;color:#fff;cursor:pointer;transition:background-color 150ms}.ds-btn:hover{background:#7300bd}.ds-btn:focus-visible{outline:3px solid #8800de;outline-offset:2px;border-radius:4px}.ds-btn:active{background:#5c0097}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined action: later Joins, Keep, secondary choices.",
+      "html": "<button class=\"ds-btn-2\">Keep</button>",
+      "css": ".ds-btn-2{font:600 16px/1.5 system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid #5c0097;background:#fff;color:#5c0097;cursor:pointer;transition:background-color 150ms}.ds-btn-2:hover{background:#f4eefb}.ds-btn-2:focus-visible{outline:3px solid #8800de;outline-offset:2px}.ds-btn-2:active{background:#e1d3f0}"
+    },
+    {
+      "name": "Quiet Cancel",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Idle cancel control: underlined red text, no fill.",
+      "html": "<button class=\"ds-quiet\">Cancel session</button>",
+      "css": ".ds-quiet{font:600 16px/1.5 system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid transparent;background:none;color:#b3001f;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.ds-quiet:hover{background:#fde7e5}.ds-quiet:focus-visible{outline:3px solid #8800de;outline-offset:2px}.ds-quiet:active{background:#f8cfd5}"
+    },
+    {
+      "name": "Danger Confirm Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Only in the inline confirm step of cancelling.",
+      "html": "<button class=\"ds-danger\">Yes, cancel</button>",
+      "css": ".ds-danger{font:600 16px/1.5 system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid #b3001f;background:#fff;color:#b3001f;cursor:pointer}.ds-danger:hover{background:#fde7e5}.ds-danger:focus-visible{outline:3px solid #8800de;outline-offset:2px}.ds-danger:active{background:#f8cfd5}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard 44px field with label above.",
+      "html": "<label class=\"ds-label\">Display name<input class=\"ds-input\" value=\"\"></label>",
+      "css": ".ds-label{display:block;font:600 16px/1.5 system-ui,sans-serif;color:#2d2f2f}.ds-input{display:block;width:100%;margin-top:6px;padding:10px 12px;min-height:44px;font:inherit;color:#2d2f2f;background:#fff;border:1px solid #8a7a99;border-radius:8px;box-sizing:border-box}.ds-input:focus-visible{outline:3px solid #8800de;outline-offset:2px}.ds-input[aria-invalid=true]{border-color:#b3001f}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Approval status in the header band.",
+      "html": "<span class=\"ds-chip\">Approved</span>",
+      "css": ".ds-chip{display:inline-block;background:#ddb9ff;color:#2a0047;border-radius:999px;padding:4px 12px;font:600 13px/1.5 system-ui,sans-serif;white-space:nowrap}"
+    },
+    {
+      "name": "Session Row with Length Bar",
+      "kind": "custom",
+      "refersTo": "session-row",
+      "description": "Signature: time, name, length bar with written minutes, actions.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-time\">9:00 AM</span><span class=\"ds-name\">Maya</span><span class=\"ds-len\"><span class=\"ds-bar\"></span>60 min</span><span class=\"ds-act\"><a class=\"ds-join\" href=\"#\">Join</a></span></div>",
+      "css": ".ds-row{display:grid;grid-template-columns:5.5rem minmax(0,1fr) 10.5rem auto;gap:8px 16px;align-items:center;background:#fff;border:1px solid #e1d3f0;border-radius:12px;padding:12px 16px;font:16px/1.5 system-ui,sans-serif;color:#2d2f2f}.ds-time{font-weight:700;font-variant-numeric:tabular-nums}.ds-name{font-weight:600}.ds-len{display:flex;align-items:center;gap:10px;white-space:nowrap}.ds-bar{display:inline-block;height:10px;width:50px;border-radius:5px;background:#8a3fd1}.ds-join{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:8px;background:#fff;color:#5c0097;border:1px solid #5c0097;font-weight:600;text-decoration:none}.ds-join:hover{background:#f4eefb}.ds-join:focus-visible{outline:3px solid #8800de;outline-offset:2px}.ds-join:active{background:#e1d3f0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Week as One Column",
+    "overview": "A counselor's week is a single calm column of sessions, each drawn by its real length. The portal is a small official work tool: the same purple family as the student app, but quieter, flatter and denser in information than its playful sibling. It refuses the grey admin table and the game look. Nothing decorates; every colour that is not neutral either marks the shell, the one main action, or a session length.",
+    "keyCharacteristics": [
+      "One 760px column, left-aligned content on a lavender ground.",
+      "Flat: lines and tone separate things, not shadows.",
+      "One filled primary per screen; everything else is outlined, quiet, or a text link.",
+      "Colour is never the only signal: statuses carry icons or words, bars carry the minutes.",
+      "Plain system sans, no display face.",
+      "44px minimum touch targets everywhere; works from 360px up."
+    ],
+    "rules": [
+      { "name": "The One Primary Rule", "body": "One filled Action Violet button per screen. In the agenda it is only the next session's Join; later Joins are outlined.", "section": "colors" },
+      { "name": "The Length Is Written Rule", "body": "A length bar never appears without its minutes in text beside it. Colour step and bar width both encode length, and the words carry it for anyone who cannot tell the purples apart.", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep one filled Action Violet (#8800de) button per screen; outline the rest.",
+      "Do write the session length next to every length bar.",
+      "Do keep Cancel as a quiet red text button and reserve the danger style for the inline confirm step.",
+      "Do keep all non-name columns of the session row fixed so bars align.",
+      "Do keep targets at 44px, focus rings visible, and contrast pairs under contrast.test.mjs.",
+      "Do use 12px radius for containers and 8px for controls."
+    ],
+    "donts": [
+      "Don't add shadows for elevation; separate with tone and 1px lavender lines.",
+      "Don't introduce a display font or a second accent colour.",
+      "Don't show any student detail beyond the name as typed (or \"A student\").",
+      "Don't use colour alone to signal status or length.",
+      "Don't import the student app's playful styling."
+    ]
+  }
+}
