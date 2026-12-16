@@ -143,7 +143,7 @@ If a counselor's calendar access is revoked or expires, the portal shows a clear
 ### Measurable Outcomes
 
 - **SC-001**: A new counselor goes from first visit to a finished setup in under 10 minutes.
-- **SC-002**: 100% of invalid setup submissions (no length, no working day, reversed hours, bad photo) are refused with a message that names the problem.
+- **SC-002**: 100% of invalid setup submissions entered in the form (no length, no working day, reversed hours, bad photo) are refused with a message that names the problem.
 - **SC-003**: A counselor's cancellation shows as cancelled to the student within 1 minute, and the calendar entry is removed within 5 minutes even if the calendar service is briefly unavailable.
 - **SC-004**: In a review of what the portal displays and returns, no student or guardian contact detail appears anywhere.
 - **SC-005**: A counselor who loses calendar access sees the reconnect banner on their next visit, and reconnecting makes them bookable again within 1 minute.

@@ -19,7 +19,7 @@ Expect: bucket exists with 2 MB and image-only limits; a counselor cannot write 
 Serve `counselor-portal/` with any static server (for example `npx serve counselor-portal`). Put the local Supabase URL and anon key in `config.js`.
 
 ## 4. Manual flow (real Google, staging project)
-Prerequisites: staging Supabase project with the portal URL in Auth redirect list; Google OAuth client with the same redirect; a test Google account.
+Prerequisites: staging Supabase project with the Google provider enabled using the same OAuth client as the function secrets; the Supabase auth callback (`https://vegbgkgrqiwjnuaovjye.supabase.co/auth/v1/callback`) added to that Google client; the portal URL in the Supabase Auth redirect allow-list; a test Google account (on the OAuth client's Test users list). See tasks T010a.
 1. Sign in. Allow all permissions. Expect the setup form.
 2. Decline a permission on a second attempt. Expect the "calendar access required" message and no connected state.
 3. Submit with no length, no working day, reversed hours, a PDF as photo. Expect each refused with a named reason.

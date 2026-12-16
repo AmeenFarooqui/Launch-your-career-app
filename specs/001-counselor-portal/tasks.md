@@ -9,7 +9,7 @@ description: "Task list for the Counselor Portal"
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 
-**Base branch**: build on `followups/sat-logout-calendar-delete` (reviewed, unmerged, adds the `openid` token check and 4 more migrations); rebase onto master after it merges. Do not push without being told.
+**Base branch**: build on `master` (it already includes the reviewed follow-up work: the `openid` token check, calendar-account binding, and the sign-out-and-start-fresh helper). Work on a feature branch, and do not push without being told.
 
 **Tests**: Included because plan.md specifies them (Node tests for `lib.mjs`, one database test). Real Google consent is manual only.
 
@@ -49,6 +49,7 @@ description: "Task list for the Counselor Portal"
 
 **Independent Test**: Sign in with a fresh Google account; counselor is recognized, shows connected, and lands on the setup form (quickstart steps 1 and 2).
 
+- [ ] T010a [US1] User step (dashboard and console, needs your logins): in the Supabase dashboard enable the Google provider using the SAME Google client ID and secret already stored as the function secrets (a refresh token works only with the client that issued it, and `save-calendar-token` checks it against `GOOGLE_CLIENT_ID`, so a second client would get a 400); add `https://vegbgkgrqiwjnuaovjye.supabase.co/auth/v1/callback` as an authorized redirect URI on that Google client (it currently lists only `http://127.0.0.1:53682`); add the portal's local and staging URLs to the Supabase Auth redirect allow-list. Do this before the US1 checkpoint.
 - [ ] T011 [US1] Implement the Sign in button in `counselor-portal/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002)
 - [ ] T012 [US1] After the redirect, read the provider refresh token once, post it to `save-calendar-token`, drop it, and handle 400 (not granted or missing `openid`) with the "Calendar access was not granted" message and no connected state (FR-003)
 - [ ] T013 [US1] Load the counselor row, compute `portalState`, and route to login, onboarding, or dashboard; send an expired session back to sign-in (spec edge case)
@@ -115,7 +116,7 @@ description: "Task list for the Counselor Portal"
 - [ ] T029 [P] Write `counselor-portal/README.md`: local run, deploy to Netlify or Vercel with no build, Supabase Auth redirect URL, Google OAuth client redirect, and the warning that the consent screen must leave Testing status before real counselors
 - [ ] T030 [P] Review all portal network responses and rendered text for student or guardian contact detail (SC-004); fix any leak
 - [ ] T031 Run `node --test counselor-portal/lib.test.mjs` and `npm test`; confirm existing suites are unchanged
-- [ ] T032 Walk [quickstart.md](./quickstart.md) section 4 against the staging project with a test Google account and record results (user-run, needs staging and a real account)
+- [ ] T032 Before the walkthrough, check whether the `sync-calendar` worker is scheduled on staging (unverified; `cancel-booking` deletes the Google event itself, the worker only covers retries and the hourly spot-check) and schedule it per the README if not. Then walk [quickstart.md](./quickstart.md) section 4 against the staging project with a test Google account and record results (user-run, needs staging and a real account)
 
 ---
 

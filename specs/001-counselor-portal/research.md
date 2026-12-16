@@ -31,7 +31,7 @@ No open clarifications remained after the spec. These are the decisions the plan
 - **Rationale**: Same rules students face; one code path.
 
 ## 7. Hosting
-- **Decision**: Static folder, no build, deploy root `counselor-portal/` to Netlify or Vercel. Redirect URL must be added to Supabase Auth and the Google OAuth client.
+- **Decision**: Static folder, no build, deploy root `counselor-portal/` to Netlify or Vercel. Redirect URL must be added to Supabase Auth and the Google OAuth client. The Supabase Google provider must use the same OAuth client as the Edge Function secrets, because a refresh token only works with the client that issued it.
 - **Alternatives**: Serve from the Supabase project (rejected: not offered for plain static sites on the plan).
 
 ## 8. Testing

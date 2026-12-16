@@ -9,7 +9,7 @@ description: "Task list for Counselor Booking in the Student App"
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 
-**Base branch**: build on `followups/sat-logout-calendar-delete` (reviewed, unmerged; it has the sign-out-and-start-fresh helper this feature relies on); rebase onto master after it merges. Do not push without being told.
+**Base branch**: build on `master` (it already includes the reviewed follow-up work: the `openid` token check, calendar-account binding, and the sign-out-and-start-fresh helper). Work on a feature branch, and do not push without being told.
 
 **Tests**: Included because plan.md specifies them (Jest for the wrapper and screens, DB and e2e for new server pieces, Deno for pure logic). Real email delivery, real Google invites and push are manual.
 
@@ -151,7 +151,7 @@ Done before push because it closes a known safety gap (guardian email now stored
 - [ ] T047 [P] Confirm the web build still starts (`npx expo start --web`) and no new screen uses a native-only API without a guard
 - [ ] T048 Run `npm test` in full; all pre-existing suites must be unchanged (FR-020)
 - [ ] T049 Run `quickstart.md` sections 1 and 2 on the local stack; stop the functions server afterwards
-- [ ] T050 User-run staging check from quickstart section 4 with a real counselor, two inboxes and a real email provider key (needs the real-Google two-account run already pending from the backend work)
+- [ ] T050 Check that the `sync-calendar` worker is scheduled on staging (unverified; it covers retries and the hourly spot-check) and schedule it per the README if not. Then do the user-run staging check from quickstart section 4 with a real counselor, two inboxes and a real email provider key (needs the real-Google two-account run already pending from the backend work)
 - [ ] T051 Update `README.md` with the new secrets, functions, and migrations to deploy, and the note that deploying stays a user-only step
 
 ---

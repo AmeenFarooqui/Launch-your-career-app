@@ -18,7 +18,7 @@ All calls use the signed-in counselor's session. Errors are read from the respon
 ## Save profile
 `from("counselors").update({ name, bio, photo_url, timezone, working_hours, allowed_durations }).eq("id", uid)`
 - Must never send `approved` or `calendar_connected`.
-- Refused by the database if a rule in data-model.md is broken.
+- The database refuses a name or bio that is too long and any length outside 30, 60, 90, 120. Working hours and the "at least one" rules are checked by the form only.
 
 ## Photo upload
 `storage.from("counselor-photos").upload("<uid>/<filename>", file, { upsert: true, contentType })`
