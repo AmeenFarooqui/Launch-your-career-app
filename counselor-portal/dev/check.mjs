@@ -159,6 +159,26 @@ try {
   check("a second save does not upload the photo again (one file in the bucket)", Array.isArray(files) && files.length === 1, JSON.stringify(files.map((f) => f.name)));
   check("no page errors (setup form)", page.errors.length === 0, page.errors.join(" | "));
 
+  // upload succeeded but the save failed once: the retry must reuse the uploaded file, not upload a second copy
+  page = await openAs(browser, "f");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  await page.fill("#f-name", "Retry Person " + Date.now());
+  await page.fill("#f-bio", "Retry bio.");
+  await page.selectOption("#f-timezone", "Europe/Paris");
+  await page.check("#hours-rows .hours-row:first-child input[type=checkbox]");
+  await page.check('#durations input[value="60"]');
+  await page.setInputFiles("#f-photo", { name: "me.png", mimeType: "image/png", buffer: png });
+  let failOnce = true;
+  await page.route("**/rest/v1/counselors*", (r) => (r.request().method() === "PATCH" && failOnce ? (failOnce = false, r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) })) : r.continue()));
+  await page.click("#save-profile");
+  await page.waitForFunction(() => document.getElementById("message-text").textContent);
+  const retryPatch = page.waitForResponse((r) => r.url().includes("counselors") && r.request().method() === "PATCH");
+  await page.click("#save-profile");
+  await retryPatch;
+  await page.waitForFunction(() => document.getElementById("approval-line").textContent);
+  const retryRow = (await (await fetch(`${env.url}/rest/v1/counselors?select=id&name=like.Retry%20Person*&order=created_at.desc&limit=1`, { headers: { apikey: env.secret, authorization: `Bearer ${env.secret}` } })).json())[0];
+  const retryFiles = await (await fetch(`${env.url}/storage/v1/object/list/counselor-photos`, { method: "POST", headers: { apikey: env.secret, authorization: `Bearer ${env.secret}`, "content-type": "application/json" }, body: JSON.stringify({ prefix: retryRow.id + "/", limit: 10 }) })).json();
+  check("a failed save then a retry leaves exactly one photo file in the bucket", retryFiles.length === 1, JSON.stringify(retryFiles.map((f) => f.name)));
   page = await browser.newPage();
   await page.goto("http://localhost:3001/index.html"); await page.waitForSelector("#login-view:not([hidden])");
   const card = await page.textContent("#login-view");

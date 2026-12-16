@@ -131,6 +131,8 @@ function buildTimezones() {
   for (const z of zones) sel.add(new Option(z, z));
 }
 
+// A photo that uploaded but whose save then failed: reuse its path on the next Save instead of uploading again.
+let pendingPhoto = null;
 const updateBioCount = () => { $("bio-count").textContent = `${$("f-bio").value.length} / 500`; };
 let hourRows = []; // [{ row, el: { on, start, end } }] kept so submit can read them back
 
@@ -138,6 +140,7 @@ function fillForm() {
   clearFieldErrors();
   const c = counselor ?? {};
   $("f-photo").value = ""; // a chosen file must not be uploaded again by the next Save
+  pendingPhoto = null;
   $("f-name").value = c.name ?? "";
   $("f-bio").value = c.bio ?? "";
   updateBioCount();
@@ -231,13 +234,15 @@ async function saveProfile(event) {
     });
     if (errors.length) { showFieldErrors(errors); return; }
 
-    let photo_url = counselor?.photo_url ?? null;
-    if (file) {
+    let photo_url = pendingPhoto ?? counselor?.photo_url ?? null;
+    if (file) { // the input is cleared after an upload, so a file here is always a new choice
       const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
       const path = `${session.user.id}/profile-${Date.now()}.${ext}`;
       const up = await supabase.storage.from("counselor-photos").upload(path, file, { contentType: file.type });
       if (up.error) { showFieldErrors([{ field: "photo", message: "The photo could not be uploaded. Try again" }]); return; }
       photo_url = path; // the path we built (not the upload result's fullPath, which includes the bucket name)
+      pendingPhoto = path; // kept until the profile save succeeds, so a retry does not upload a second copy
+      $("f-photo").value = "";
     }
 
     // Only profile fields: never approved or calendar_connected (the database refuses those anyway).
@@ -248,6 +253,7 @@ async function saveProfile(event) {
       return;
     }
 
+    pendingPhoto = null;
     await loadCounselor();
     showMessage(firstSave
       ? "Saved. An administrator will approve your profile. You will be bookable once approved."
