@@ -4,7 +4,7 @@ The only module screens use for data. Every function throws `BookingError { mess
 
 | Function | Returns |
 |---|---|
-| `listBookableCounselors()` | `[{ id, name, bio, photoUrl, allowedDurations, avgRating \| null, reviewCount }]` |
+| `listBookableCounselors()` | `[{ id, name, bio, photoUrl (built from the stored path with `getPublicUrl`; null when none), allowedDurations, avgRating \| null, reviewCount }]` |
 | `getCounselor(id)` | one card, same shape |
 | `getAvailability(counselorId, minutes)` | `[ISO start times]` |
 | `getMyContact()` | `{ email, guardianEmail, emailVerified, guardianVerified }` |

@@ -31,7 +31,7 @@ Gap to confirm: `create-booking` must also return `sync_status` (add if missing)
 - 5xx: nothing is reported as deleted; the app tells the student to try again
 
 ## Table reads
-- `counselors`: approved and connected rows (`id`, `name`, `bio`, `photo_url`, `allowed_durations`).
+- `counselors`: approved and connected rows (`id`, `name`, `bio`, `photo_url`, `allowed_durations`). `photo_url` is an object path in the `counselor-photos` bucket, not a full address; build the address with `getPublicUrl`.
 - `counselor_ratings` view: `avg_rating`, `review_count`.
 - `bookings`: own rows, with counselor name via a join or a second read.
 - `profiles`: own `email`, `guardian_email`.

@@ -50,7 +50,7 @@ description: "Task list for Counselor Booking in the Student App"
 - [ ] T009 [P] [US1] Add DB test `supabase/tests/db/counselor_ratings.sql`: trigger overwrites a client-supplied `counselor_id`, average and count are correct, a counselor with no reviews has no row
 - [ ] T010 [US1] Run `npx supabase db reset` and `node supabase/tests/db/run.mjs` (PowerShell); fix until green
 - [ ] T011 [US1] Implement `listBookableCounselors` and `getCounselor` in `lib/bookings.js` (card shape in contracts/bookings-module.md; `avgRating` null when no reviews) with tests in `lib/bookings.test.js`
-- [ ] T012 [US1] Build `components/screens/CounselorsScreen.jsx` with loading, empty, and error-with-retry states, and long-bio and missing-photo handling; add the tab entry in `app/(tabs)/_layout.jsx` or the existing tab config
+- [ ] T012 [US1] Build `components/screens/CounselorsScreen.jsx` with loading, empty, and error-with-retry states, and long-bio and missing-photo handling (the stored `photo_url` is an object path: build the address with `getPublicUrl`, see data-model.md); add the tab entry in `app/(tabs)/_layout.jsx` or the existing tab config
 - [ ] T013 [US1] Add a navigation test in `__tests__/counselor-booking.test.jsx` that the tab renders cards and opens a counselor page
 
 ---

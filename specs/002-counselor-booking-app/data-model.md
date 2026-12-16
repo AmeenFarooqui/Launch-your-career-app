@@ -25,7 +25,7 @@ Add `counselor_id`, set by a trigger from the booking, never by the client. One 
 `counselor_id`, `avg_rating` (2 decimals), `review_count`. Built from `reviews` only. No row means "no ratings yet".
 
 ## Counselor card (read model)
-From `counselors` where approved and calendar connected: `id`, `name`, `bio`, `photo_url`, `allowed_durations`, plus rating from the view.
+From `counselors` where approved and calendar connected: `id`, `name`, `bio`, `photo_url`, `allowed_durations`, plus rating from the view. `photo_url` is an object path (`<counselor id>/<file>` in the public `counselor-photos` bucket), not a web address; the app builds the display address with the Supabase storage `getPublicUrl`.
 
 ## Account deletion (NEW routine)
 Cancels the student's upcoming confirmed bookings, clears `email`, `guardian_email`, `push_token`, `name` from the profile, removes their verification and challenge rows, then deletes the auth identity. Past bookings stay for counselor history with no student contact data.
