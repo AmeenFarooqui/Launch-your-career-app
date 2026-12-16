@@ -34,8 +34,8 @@ where photo_url is not null and photo_url ~ '^https?://';
 
 update public.counselors
 set photo_url = null
-where photo_url is not null and photo_url !~ ('^' || id::text || '/[A-Za-z0-9._-]+$');
+where photo_url is not null and photo_url !~ ('^' || id::text || '/[A-Za-z0-9_-][A-Za-z0-9._-]*$');
 
 alter table public.counselors
   add constraint counselor_photo_is_own_path
-  check (photo_url is null or photo_url ~ ('^' || id::text || '/[A-Za-z0-9._-]+$'));
+  check (photo_url is null or photo_url ~ ('^' || id::text || '/[A-Za-z0-9_-][A-Za-z0-9._-]*$'));

@@ -54,6 +54,10 @@ begin
     assert false, 'another counselor''s folder must be refused';
   exception when check_violation then null; end;
   begin
+    update public.counselors set photo_url = '00000000-0000-0000-0000-0000000011c1/..' where id = '00000000-0000-0000-0000-0000000011c1';
+    assert false, 'a file name that is just dots must be refused';
+  exception when check_violation then null; end;
+  begin
     update public.counselors set photo_url = '00000000-0000-0000-0000-0000000011c1/../x.png' where id = '00000000-0000-0000-0000-0000000011c1';
     assert false, 'a path with a nested segment must be refused';
   exception when check_violation then null; end;
