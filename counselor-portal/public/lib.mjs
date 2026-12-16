@@ -90,9 +90,11 @@ export function formatSession(session, tz) {
 
 // The calendar day of an instant in a given time zone, as "YYYY-MM-DD". Never uses the browser's zone.
 function dayKey(ms, tz) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+  // formatToParts, so the key never depends on how a locale happens to punctuate a date.
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(ms);
+  const get = (type) => parts.find((p) => p.type === type).value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
-
 // Sessions grouped by calendar day in the counselor's saved time zone, in start order:
 // [{ key: "2026-12-16", label: "Today" | "Tomorrow" | "Thu, Dec 19", sessions: [...] }]
 export function groupByDay(sessions, tz, nowMs) {
