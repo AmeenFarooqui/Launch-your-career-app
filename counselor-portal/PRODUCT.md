@@ -22,22 +22,22 @@ The counselor side of the booking feature in Launch Your Career. A counselor sig
 
 ## Positioning
 
-It is a small, trustworthy work tool tied to the counselor's own Google Calendar: sessions land on their calendar with a Meet link, and the portal never shows student contact details. A generic scheduling product could not truthfully promise that minors' contact data stays out of the counselor's view.
+A small work tool tied to the counselor's own Google Calendar: sessions land on their calendar with a Meet link. The portal itself shows only the student's name and nothing else about them. (The Google Calendar invite does list the student and guardian as attendees, because that is how they receive it, so a counselor can see those addresses there. Do not claim otherwise in any copy.)
 
 ## Operating Context
 
 - Sign-in and calendar access are one Google step through Supabase Auth; the calendar connection is saved by a backend function.
 - An administrator approves each counselor by hand; students can book only approved, connected counselors.
 - Sessions are created and cancelled through backend functions; the calendar update can finish a little after the database change and the portal says so.
-- Staging is the Supabase project the specs call "Launch your career app"; there is no production counselor yet.
+- There is no production counselor yet; only a staging project exists.
 
 ## Capabilities and Constraints
 
-- Counselors see only their own upcoming confirmed sessions, with the student's name as typed (or "A student") and nothing else about the student. No student or guardian email or phone appears anywhere.
+- Counselors see only their own upcoming confirmed sessions. The portal shows the student's name as typed (or "A student") and nothing else about the student: no student or guardian email or phone appears in the portal. The Google Calendar invite for each session lists the student and guardian as attendees.
 - Cancelling is allowed only when the session is more than one hour away; the server is the authority, the page only mirrors the rule.
 - Photos are JPEG, PNG or WebP up to 2 MB, stored under the counselor's own folder.
 - Working hours in the form are Monday to Friday, 30-minute steps; the stored shape allows all seven days.
-- Undecided: showing a first name only (depends on the student app's name field); where Google's consent screen leaves Testing status before real counselors join (in Testing, refresh tokens expire after 7 days).
+- Undecided: showing a first name only (depends on the student app's name field); when Google's consent screen leaves Testing status before real counselors join (in Testing, refresh tokens expire after 7 days).
 
 ## Brand Commitments
 
