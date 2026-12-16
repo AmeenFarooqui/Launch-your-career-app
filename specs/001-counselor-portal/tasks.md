@@ -50,10 +50,10 @@ description: "Task list for the Counselor Portal"
 **Independent Test**: Sign in with a fresh Google account; counselor is recognized, shows connected, and lands on the setup form (quickstart steps 1 and 2).
 
 - [ ] T010a [US1] User step (dashboard and console, needs your logins): in the Supabase dashboard enable the Google provider using the SAME Google client ID and secret already stored as the function secrets (a refresh token works only with the client that issued it, and `save-calendar-token` checks it against `GOOGLE_CLIENT_ID`, so a second client would get a 400); add `https://vegbgkgrqiwjnuaovjye.supabase.co/auth/v1/callback` as an authorized redirect URI on that Google client (it currently lists only `http://127.0.0.1:53682`); add the portal's local and staging URLs to the Supabase Auth redirect allow-list. Do this before the US1 checkpoint.
-- [x] T011 [US1] Implement the Sign in button in `counselor-portal/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002)
-- [x] T012 [US1] After the redirect, read the provider refresh token once, post it to `save-calendar-token`, drop it, and handle 400 (not granted or missing `openid`) with the "Calendar access was not granted" message and no connected state (FR-003)
-- [x] T013 [US1] Load the counselor row, compute `portalState`, and route to login, onboarding, or dashboard; send an expired session back to sign-in (spec edge case)
-- [x] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/app.js` and `index.html` (FR-016)
+- [ ] T011 [US1] Implement the Sign in button in `counselor-portal/app.js` using the OAuth call in [contracts/backend-calls.md](./contracts/backend-calls.md): scopes `openid`, `calendar.events`, `calendar.freebusy`, `access_type=offline`, `prompt=consent`, redirect to the portal URL (FR-001, FR-002) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T012 [US1] After the redirect, read the provider refresh token once, post it to `save-calendar-token`, drop it, and handle 400 (not granted or missing `openid`) with the "Calendar access was not granted" message and no connected state (FR-003) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T013 [US1] Load the counselor row, compute `portalState`, and route to login, onboarding, or dashboard; send an expired session back to sign-in (spec edge case) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T014 [US1] Add a Sign out control and the approval-state line in plain language (awaiting approval or approved) in `counselor-portal/app.js` and `index.html` (FR-016) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 **Checkpoint**: sign-in works end to end against staging (manual).
 
@@ -67,9 +67,9 @@ description: "Task list for the Counselor Portal"
 
 - [x] T015 [P] [US2] Implement `serializeWorkingHours`, `deserializeWorkingHours`, `collectDurations`, `validatePhoto` in `counselor-portal/lib.mjs` per contracts/lib-module.md, using `data-model.md Counselor.working_hours`, `Counselor.allowed_durations`, `Counselor.photo_url`; the form offers `mon` to `fri` only; the stored shape is `{ mon: [["HH:MM","HH:MM"], ...], ... }`, a list of start/end pairs per day, as `supabase/functions/_shared/availability.ts` reads it (checked); days that already hold more than one range are shown read-only and saved unchanged; no backend change
 - [x] T016 [P] [US2] Write tests in `counselor-portal/lib.test.mjs`: reversed hours, no day set, no length, bad photo type, oversize photo, round trip of working hours
-- [x] T017 [US2] Build the onboarding form markup in `counselor-portal/index.html`: name, bio, photo input, timezone select, a row per weekday Monday to Friday, four length checkboxes; limits per `data-model.md Counselor.name`, `Counselor.bio`, `Counselor.timezone`
-- [x] T018 [US2] Implement photo upload to `<uid>/<filename>` and form submit in `counselor-portal/app.js`; the update must never send `approved` or `calendar_connected` (FR-007); show the database's reason on refusal
-- [x] T019 [US2] Pre-fill the form for returning counselors and allow editing (FR-008); after a first save show "awaiting approval"
+- [ ] T017 [US2] Build the onboarding form markup in `counselor-portal/index.html`: name, bio, photo input, timezone select, a row per weekday Monday to Friday, four length checkboxes; limits per `data-model.md Counselor.name`, `Counselor.bio`, `Counselor.timezone` *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T018 [US2] Implement photo upload to `<uid>/<filename>` and form submit in `counselor-portal/app.js`; the update must never send `approved` or `calendar_connected` (FR-007); show the database's reason on refusal *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T019 [US2] Pre-fill the form for returning counselors and allow editing (FR-008); after a first save show "awaiting approval" *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 **Checkpoint**: setup works; bookable only after the operator flips approval.
 
@@ -83,7 +83,7 @@ description: "Task list for the Counselor Portal"
 
 - [x] T020 [P] [US3] Implement `formatSession` in `counselor-portal/lib.mjs` per contracts/lib-module.md (counselor timezone, placeholder name)
 - [x] T021 [P] [US3] Write tests for `formatSession` in `counselor-portal/lib.test.mjs` (DST day, missing name)
-- [x] T022 [US3] Add the sessions list markup to `counselor-portal/index.html` and render it from `rpc("counselor_upcoming_sessions")` in `counselor-portal/app.js`, with an empty state and a load-error state (FR-009, FR-010)
+- [ ] T022 [US3] Add the sessions list markup to `counselor-portal/index.html` and render it from `rpc("counselor_upcoming_sessions")` in `counselor-portal/app.js`, with an empty state and a load-error state (FR-009, FR-010) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 ---
 
@@ -95,8 +95,8 @@ description: "Task list for the Counselor Portal"
 
 - [x] T023 [P] [US4] Implement `canCancel` and `syncMessage` in `counselor-portal/lib.mjs` per contracts/lib-module.md
 - [x] T024 [P] [US4] Write tests for `canCancel` (past, under 1 hour, exactly 1 hour, far future) and `syncMessage` in `counselor-portal/lib.test.mjs`
-- [x] T025 [US4] Add a Cancel button and a confirm/dismiss prompt per row in `counselor-portal/app.js`; call `cancel-booking`; on 200 show `syncMessage`, on 4xx show the server's reason and keep the row, on network or 5xx show "Could not confirm" and refresh the list (FR-011 to FR-014)
-- [x] T026 [US4] Disable the button while the request runs and refresh the list from the server after any result, so a second tab cannot show a stale cancellable row (spec edge case)
+- [ ] T025 [US4] Add a Cancel button and a confirm/dismiss prompt per row in `counselor-portal/app.js`; call `cancel-booking`; on 200 show `syncMessage`, on 4xx show the server's reason and keep the row, on network or 5xx show "Could not confirm" and refresh the list (FR-011 to FR-014) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T026 [US4] Disable the button while the request runs and refresh the list from the server after any result, so a second tab cannot show a stale cancellable row (spec edge case) *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 ---
 
@@ -106,8 +106,8 @@ description: "Task list for the Counselor Portal"
 
 **Independent Test**: Mark a counselor disconnected; banner shows; reconnect clears it (quickstart step 8).
 
-- [x] T027 [US5] Show a banner above everything when `data-model.md Counselor.calendar_connected` is false, with a Reconnect button that re-runs the sign-in flow from T011 and T012 (FR-015)
-- [x] T028 [US5] After reconnect, reload the counselor row and clear the banner only when the row shows connected
+- [ ] T027 [US5] Show a banner above everything when `data-model.md Counselor.calendar_connected` is false, with a Reconnect button that re-runs the sign-in flow from T011 and T012 (FR-015) *(written, not yet run in a browser; confirm at the staging checkpoint)*
+- [ ] T028 [US5] After reconnect, reload the counselor row and clear the banner only when the row shows connected *(written, not yet run in a browser; confirm at the staging checkpoint)*
 
 ---
 
@@ -116,7 +116,7 @@ description: "Task list for the Counselor Portal"
 - [x] T029 [P] Write `counselor-portal/README.md`: local run, deploy to Netlify or Vercel with no build, Supabase Auth redirect URL, Google OAuth client redirect, and the warning that the consent screen must leave Testing status before real counselors
 - [x] T030 [P] Review all portal network responses and rendered text for student or guardian contact detail (SC-004); fix any leak
 - [x] T031 Run `node --test counselor-portal/lib.test.mjs` and `npm test`; confirm existing suites are unchanged
-- [ ] T032 Before the walkthrough, check whether the `sync-calendar` worker is scheduled on staging (unverified; `cancel-booking` deletes the Google event itself, the worker only covers retries and the hourly spot-check) and schedule it per the README if not. Then walk [quickstart.md](./quickstart.md) section 4 against the staging project with a test Google account and record results (user-run, needs staging and a real account)
+- [ ] T032 Before the walkthrough, check whether the `sync-calendar` worker is scheduled on staging (unverified; `cancel-booking` deletes the Google event itself, the worker only covers retries and the hourly spot-check) and schedule it per the README if not. Also before any remote push of the migration: read-only query on staging for counselors whose name or bio would fail the new length checks (an empty bio fails). At the walkthrough, check browser localStorage for a stored provider_refresh_token (T012 says drop it); 	okenSent resets on reload, so a stored token would be re-posted. Then walk [quickstart.md](./quickstart.md) section 4 against the staging project with a test Google account and record results (user-run, needs staging and a real account)
 
 ---
 

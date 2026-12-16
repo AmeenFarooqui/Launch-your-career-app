@@ -167,7 +167,7 @@ async function saveProfile(event) {
       if (!check.ok) throw new Error(check.reason);
       const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
       const path = `${session.user.id}/profile-${Date.now()}.${ext}`;
-      const up = await supabase.storage.from("counselor-photos").upload(path, file, { upsert: true, contentType: file.type });
+      const up = await supabase.storage.from("counselor-photos").upload(path, file, { contentType: file.type });
       if (up.error) throw new Error(up.error.message);
       photo_url = supabase.storage.from("counselor-photos").getPublicUrl(path).data.publicUrl;
     }

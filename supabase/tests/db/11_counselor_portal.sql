@@ -81,6 +81,14 @@ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
+-- a student (no counselor row) cannot upload even into their own folder
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000011a1","role":"authenticated"}', true);
+do $$
+begin
+  insert into storage.objects (bucket_id, name, owner) values ('counselor-photos', '00000000-0000-0000-0000-0000000011a1/me.png', auth.uid());
+  assert false, 'a student must not be able to upload photos';
+exception when insufficient_privilege then null; end $$;
+
 -- an anonymous caller cannot run the session list
 reset role;
 set local role anon;

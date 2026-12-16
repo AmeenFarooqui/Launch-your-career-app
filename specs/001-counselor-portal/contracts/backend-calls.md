@@ -21,7 +21,7 @@ All calls use the signed-in counselor's session. Errors are read from the respon
 - The database refuses a name or bio that is too long and any length outside 30, 60, 90, 120. Working hours and the "at least one" rules are checked by the form only.
 
 ## Photo upload
-`storage.from("counselor-photos").upload("<uid>/<filename>", file, { upsert: true, contentType })`
+`storage.from("counselor-photos").upload("<uid>/profile-<timestamp>.<ext>", file, { contentType })` (no `upsert`: Storage needs a read policy for it, and a unique name avoids it)`
 - Client checks type and size first; server limits are the backstop.
 
 ## `counselor_upcoming_sessions()`

@@ -21,14 +21,13 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- Write only inside your own folder: the first path segment must be your user id.
+-- Write only inside your own folder (first path segment is your user id), and only if you are a counselor:
+-- every student is also an authenticated (anonymous) user, and this bucket is public.
+-- No update policy: an upsert needs a read policy too, so the portal uploads a new timestamped name instead.
 create policy "Counselors add photos in their own folder"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text);
-create policy "Counselors replace photos in their own folder"
-  on storage.objects for update to authenticated
-  using (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text
+    and exists (select 1 from public.counselors c where c.id = auth.uid()));
 create policy "Counselors delete photos in their own folder"
   on storage.objects for delete to authenticated
   using (bucket_id = 'counselor-photos' and (storage.foldername(name))[1] = auth.uid()::text);
