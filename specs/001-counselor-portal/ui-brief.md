@@ -31,7 +31,7 @@ Status: draft for confirmation. Made with the impeccable `shape` flow. Nothing h
 
 **A. Sign in / connect calendar** (signed-out and needs-calendar)
 - One card: heading, two sentences of why, one primary button "Continue with Google".
-- A "What Google will ask you to allow" list that matches Google's own consent screen, not softer: see your basic identity, view and edit events on your calendars, and see when you are free or busy. Then one line on what we do with it: add session events with a Meet link, remove cancelled ones, and avoid double-booking. Copy the exact wording from the live Google consent screen during the staging walkthrough. Also: "Student contact details are never shown in this portal."
+- A "What Google will ask you to allow" list that matches Google's own consent screen, not softer: see your basic identity, view and edit events on your calendars, and see when you are free or busy. Then one line on what we do with it: add session events with a Meet link, remove cancelled ones, and avoid double-booking. Copy the exact wording from the live Google consent screen during the staging walkthrough. Also: "This portal never shows student or guardian contact details. The Google Calendar invite for a session does list them, because that is how they receive it."
 - The needs-calendar variant says "Connect your calendar" and explains that signing in again with all boxes ticked is required.
 
 **B. Profile setup** (needs-setup, and "Edit my profile")
