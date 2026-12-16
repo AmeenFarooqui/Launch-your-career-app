@@ -49,7 +49,7 @@ A new counselor fills in their public profile and availability: name, short bio,
 
 ### User Story 3 - See upcoming sessions (Priority: P2)
 
-An onboarded counselor sees a list of their upcoming confirmed sessions. Each shows date and time in the counselor's own timezone, the student's name, and the length.
+An onboarded counselor sees a list of their upcoming confirmed sessions. Each shows date and time in the counselor's own timezone, the student's name, the length, and a Join link for the video meeting when one exists.
 
 **Why this priority**: It gives counselors a view of what is booked and is the surface for cancelling.
 
@@ -57,10 +57,11 @@ An onboarded counselor sees a list of their upcoming confirmed sessions. Each sh
 
 **Acceptance Scenarios**:
 
-1. **Given** a counselor with upcoming confirmed sessions, **When** they open the portal, **Then** each session shows time, student name and length in start order.
+1. **Given** a counselor with upcoming confirmed sessions, **When** they open the portal, **Then** each session shows time, student name, length and (when the meeting link exists) a Join link, in start order, grouped by day in the counselor's timezone.
 2. **Given** a counselor with none, **When** they open the portal, **Then** a plain "no upcoming sessions" message is shown.
 3. **Given** a session that is cancelled or already past, **When** the list loads, **Then** it is not shown.
 4. **Given** the list is shown, **Then** it exposes no student contact details beyond the name.
+5. **Given** a session whose meeting link is not ready yet (calendar sync pending), **When** the list loads, **Then** no Join link is shown for it and nothing looks broken.
 
 ---
 
@@ -117,11 +118,11 @@ If a counselor's calendar access is revoked or expires, the portal shows a clear
 - **FR-003**: The platform MUST confirm the calendar access works before treating the counselor as connected, and MUST refuse access that lacks the permissions needed to read busy time and manage sessions.
 - **FR-004**: First-time counselors MUST complete a one-time setup form: name, bio, photo, timezone, working hours for Monday to Friday, and offered session lengths from 30, 60, 90 and 120 minutes.
 - **FR-005**: The form MUST refuse submission with no session length selected, no working day set, or any day whose end is not after its start.
-- **FR-006**: Photos MUST be limited to image files under a stated size, and each counselor MUST only be able to replace their own photo.
+- **FR-006**: Photos MUST be limited to image files under a stated size, and each counselor MUST only be able to replace their own photo. The profile stores only the photo's path inside the counselor's own folder (`<counselor id>/<file>`), never an arbitrary web address, and the database refuses any other value.
 - **FR-007**: The portal MUST NOT allow a counselor to set their own approval. Approval stays a manual operator action.
 - **FR-008**: A counselor MUST be able to edit their profile and availability after setup.
-- **FR-009**: The portal MUST show only the signed-in counselor's own upcoming confirmed sessions, in start order, in the counselor's timezone, with student name and length.
-- **FR-010**: The portal MUST NOT expose student email, guardian email, or any contact detail beyond the student's name.
+- **FR-009**: The portal MUST show only the signed-in counselor's own upcoming confirmed sessions, in start order, in the counselor's timezone, with student name, length and, when it exists, the Join link for the video meeting.
+- **FR-010**: The portal MUST NOT expose student email, guardian email, or any contact detail beyond the student's name. (This concerns what the portal shows and returns. The Google Calendar invite for a session does list the student and guardian as attendees, because that is how they receive it.)
 - **FR-011**: Counselors MUST be able to cancel an upcoming session after an explicit confirmation step.
 - **FR-012**: Cancellation MUST follow the same rules students face: not for sessions that have passed, and not within one hour of the start.
 - **FR-013**: Cancellation MUST remove the calendar entry, notify attendees, free the slot, and keep the booking record as cancelled.
@@ -151,7 +152,7 @@ If a counselor's calendar access is revoked or expires, the portal shows a clear
 
 ## Assumptions
 
-- The backend for counselors, bookings, calendar tokens, and the save-token and cancel functions already exists (Plan 2) and is not changed by this feature, apart from small supporting changes needed to show a student's name and to store photos.
+- The backend for counselors, bookings, calendar tokens, and the save-token and cancel functions already exists (Plan 2) and is not changed by this feature, apart from small supporting changes needed to show a student's name and the meeting link, to store photos, and to keep the photo value a path inside the counselor's own folder.
 - Counselors are adults with a Google account that has a calendar. Other providers are out of scope.
 - Approval is a manual human check with no legal weight, as stated in the design. The portal states this plainly to counselors.
 - The portal is a separate static site from the student app, hosted independently.

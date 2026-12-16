@@ -16,7 +16,7 @@ All calls use the signed-in counselor's session. Errors are read from the respon
 `from("counselors").select("*").eq("id", uid).maybeSingle()` returns the portal state inputs.
 
 ## Save profile
-`from("counselors").update({ name, bio, photo_url, timezone, working_hours, allowed_durations }).eq("id", uid)`
+`from("counselors").update({ name, bio, photo_url, timezone, working_hours, allowed_durations }).eq("id", uid)` where `photo_url` is the object path `<uid>/<file>` returned by the upload, never a full address
 - Must never send `approved` or `calendar_connected`.
 - The database refuses a name or bio that is too long and any length outside 30, 60, 90, 120. Working hours and the "at least one" rules are checked by the form only.
 
@@ -25,7 +25,7 @@ All calls use the signed-in counselor's session. Errors are read from the respon
 - Client checks type and size first; server limits are the backstop.
 
 ## `counselor_upcoming_sessions()`
-`rpc("counselor_upcoming_sessions")` returns rows `{ id, start_time, end_time, student_name }`.
+`rpc("counselor_upcoming_sessions")` returns rows `{ id, start_time, end_time, student_name, meet_link }`; `meet_link` is null until the calendar event exists, and the page hides Join then.
 
 ## `cancel-booking`
 - Request: `{ "booking_id": uuid }`

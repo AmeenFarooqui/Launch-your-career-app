@@ -13,7 +13,7 @@ Expect all tests pass: validation refusals, working hours round trip, state deri
 npx supabase db reset
 node supabase/tests/db/run.mjs
 ```
-Expect: bucket exists with 2 MB and image-only limits; a counselor cannot write outside their own folder; `counselor_upcoming_sessions()` returns only the caller's confirmed future sessions and only `id`, times and name; a counselor cannot set `approved` on themselves. See [contracts/backend-calls.md](./contracts/backend-calls.md).
+Expect: bucket exists with 2 MB and image-only limits; a counselor cannot write outside their own folder; `counselor_upcoming_sessions()` returns only the caller's confirmed future sessions and only `id`, times, name and the meeting link; a counselor cannot set `approved` on themselves. See [contracts/backend-calls.md](./contracts/backend-calls.md).
 
 ## 3. Run the page locally
 Serve `counselor-portal/public/` with any static server (for example `npx serve counselor-portal/public`). Put the local Supabase URL and anon key in `public/config.js`.

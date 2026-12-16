@@ -13,13 +13,14 @@ No open clarifications remained after the spec. These are the decisions the plan
 - **Alternatives**: Custom OAuth code flow handled by our own function (rejected: more code, larger secret surface).
 
 ## 3. Student names without exposing student data
-- **Decision**: A `security definer` SQL function `counselor_upcoming_sessions()` filtered by `auth.uid()` returning id, times and student name only. No profiles SELECT policy.
+- **Decision**: A `security definer` SQL function `counselor_upcoming_sessions()` filtered by `auth.uid()` returning id, times, student name and the meeting link only. No profiles SELECT policy.
 - **Rationale**: Row-level security would expose the whole profiles row (emails, push token). The function exposes only the name (FR-009, FR-010).
 - **Alternatives**: Policy on profiles (rejected: leaks columns). Show the name from the booking row (rejected: no such column).
 
 ## 4. Photos
 - **Decision**: Public-read storage bucket `counselor-photos`, 2 MB cap, JPEG/PNG/WebP only, write allowed only inside the counselor's own folder (`<uid>/<file>`).
 - **Rationale**: Photos appear to students in the app, so public read is simplest. Server-side limits cover FR-006 even if the form is bypassed.
+- **Photo value**: the column stores only the object path (`<id>/<file>`), enforced by a check that it starts with the row's own id, so a counselor can never point the student app at an outside web address (decided 2026-12-16). Display addresses are built from the path.
 - **Alternatives**: Signed URLs (rejected: needless complexity for a public profile photo).
 
 ## 5. Profile save path
