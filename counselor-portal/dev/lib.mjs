@@ -87,6 +87,7 @@ export async function openAs(browser, who, viewport = { width: 1280, height: 900
   const page = await browser.newPage({ viewport });
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push("console: " + m.text()); });
   await page.goto(`http://localhost:3001/harness.html?who=${who}`);
   await page.waitForURL("**/index.html");
   return page;

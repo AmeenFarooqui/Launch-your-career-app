@@ -148,12 +148,21 @@ try {
   check("first save: exact approval message and the awaiting-approval chip", (await page.textContent("#message-text")) === "Saved. An administrator will approve your profile. You will be bookable once approved." && (await page.textContent("#approval-line")) === "Awaiting approval", await page.textContent("#message-text"));
   const saved = await (await fetch(`${env.url}/rest/v1/counselors?select=name,photo_url,id&name=like.Check%20Person*&order=created_at.desc&limit=1`, { headers: { apikey: env.secret, authorization: `Bearer ${env.secret}` } })).json();
   check("saved to the database with the photo stored as an own-folder path", saved.length === 1 && new RegExp(`^${saved[0].id}/profile-\\d+\\.png$`).test(saved[0].photo_url), JSON.stringify(saved));
+  // the chosen photo must not be uploaded again by later saves
+  await page.click("#edit-profile");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  check("Edit profile clears the chosen photo file", (await page.$eval("#f-photo", (i) => i.files.length)) === 0);
+  const reread2 = page.waitForResponse((r) => r.url().includes("counselors") && r.request().method() === "PATCH");
+  await page.click("#save-profile");
+  await reread2;
+  const files = await (await fetch(`${env.url}/storage/v1/object/list/counselor-photos`, { method: "POST", headers: { apikey: env.secret, authorization: `Bearer ${env.secret}`, "content-type": "application/json" }, body: JSON.stringify({ prefix: saved[0].id + "/", limit: 10 }) })).json();
+  check("a second save does not upload the photo again (one file in the bucket)", Array.isArray(files) && files.length === 1, JSON.stringify(files.map((f) => f.name)));
   check("no page errors (setup form)", page.errors.length === 0, page.errors.join(" | "));
 
   page = await browser.newPage();
   await page.goto("http://localhost:3001/index.html"); await page.waitForSelector("#login-view:not([hidden])");
   const card = await page.textContent("#login-view");
-  check("sign-in card: three permissions, what we do with them, and the accurate privacy line", (await page.$$("#login-view .perms li")).length === 3 && card.includes("View and edit events on all your calendars") && card.includes("never shows student or guardian contact details") && card.includes("does list them") && (await page.textContent("#sign-in")) === "Continue with Google");
+  check("sign-in card: three permissions, what we do with them, and the accurate privacy line", (await page.$$("#login-view .perms li")).length === 3 && card.includes("View and edit events on all your calendars") && card.includes("View your availability in your calendars") && card.includes("never shows student or guardian contact details") && card.includes("does list them") && (await page.textContent("#sign-in")) === "Continue with Google");
   page = await openAs(browser, "e");
   await page.waitForSelector("#login-view:not([hidden])");
   check("needs-calendar variant says to tick every box", (await page.textContent("#login-title")) === "Connect your calendar" && (await page.textContent("#login-text")).includes("tick every box"));} finally {

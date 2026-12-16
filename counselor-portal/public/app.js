@@ -22,13 +22,15 @@ function showView(name) {
 // One message area, always rendered so screen readers are already watching it. Text is set with
 // textContent, never as HTML. Messages do not time out: they clear on the counselor's next action,
 // and errors also have a Dismiss button. kind: "ok" | "error".
+let messageTimer;
 function showMessage(text, kind = "ok") {
+  clearTimeout(messageTimer);
   const box = $("message");
   const live = $("message-text");
   live.textContent = ""; // clear first so the same text twice in a row is announced again
   box.className = "notice" + (text ? ` on ${kind}` : "");
   $("message-dismiss").hidden = !text || kind !== "error";
-  if (text) setTimeout(() => { live.textContent = text; }, 50);
+  if (text) messageTimer = setTimeout(() => { live.textContent = text; }, 50);
 }
 const clearMessage = () => showMessage("");
 $("message-dismiss").onclick = () => { clearMessage(); $("main").focus(); };
@@ -135,6 +137,7 @@ let hourRows = []; // [{ row, el: { on, start, end } }] kept so submit can read 
 function fillForm() {
   clearFieldErrors();
   const c = counselor ?? {};
+  $("f-photo").value = ""; // a chosen file must not be uploaded again by the next Save
   $("f-name").value = c.name ?? "";
   $("f-bio").value = c.bio ?? "";
   updateBioCount();
@@ -250,7 +253,8 @@ async function saveProfile(event) {
       ? "Saved. An administrator will approve your profile. You will be bookable once approved."
       : "Profile saved.", "ok");
     await route();
-  } catch {
+  } catch (e) {
+    console.error(e);
     showMessage("Could not save your profile. Try again", "error");
   } finally {
     button.disabled = false;
