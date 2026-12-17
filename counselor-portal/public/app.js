@@ -258,8 +258,11 @@ async function saveProfile(event) {
       return;
     }
 
-    // The new photo is saved, so the one it replaced can go (never before: a failed save must keep the old photo).
+    // Remember what was just saved before anything else can fail: if the reload below fails, the next Save
+    // must start from the new photo path, not the old (by then deleted) one.
     const replaced = counselor?.photo_url;
+    counselor = { ...(counselor ?? {}), ...value, photo_url };
+    // The new photo is saved, so the one it replaced can go (never before: a failed save must keep the old photo).
     if (replaced && replaced !== photo_url) {
       const del = await supabase.storage.from("counselor-photos").remove([replaced]);
       if (del.error) console.error("old photo not removed:", del.error);
@@ -416,7 +419,13 @@ async function handleSession(next) {
   // Returning to the tab makes Supabase announce SIGNED_IN again for the same person. Keep the screen
   // (and any unsaved form) as it is; only take the fresh session object.
   // Exception: a refresh token that has not been sent yet must still go through the full path below.
-  if (next && session && next.user.id === session.user.id && !(next.provider_refresh_token && !tokenSent)) { session = next; return; }
+  if (next && session && next.user.id === session.user.id && !(next.provider_refresh_token && !tokenSent)) {
+    session = next;
+    // On the dashboard, bring the list up to date (a booking or cancellation may have happened while the tab was away),
+    // unless a Cancel question is open: re-drawing the rows would close it. The profile form is never touched.
+    if (!$("dashboard-view").hidden && !document.querySelector(".session .confirm")) loadSessions({ quiet: true });
+    return;
+  }
   session = next;
   counselor = null;
   if (session) {

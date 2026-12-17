@@ -129,7 +129,7 @@ try {
   await page.waitForSelector(".session");
   check("Try again recovers to the dashboard", await page.isVisible("#dashboard-view") && !(await page.isVisible("#load-error-view")));
   await page.close();
-  // a session that started 10 minutes ago and ends in 20 is still listed, under Today, with Join
+  // a session that started 10 minutes ago and ends in 20 is still listed, first, with Join
   page = await browser.newPage();
   await page.route("**/rest/v1/rpc/counselor_upcoming_sessions", async (r) => {
     const res = await r.fetch(); const rows = await res.json();
@@ -138,7 +138,8 @@ try {
   });
   await page.goto("http://localhost:3001/harness.html?who=a"); await page.waitForURL("**/index.html"); await page.waitForSelector(".session");
   const under = page.locator(".session", { hasText: "Underway Pat" });
-  check("a session under way is listed first, under Today", (await under.count()) === 1 && (await page.locator(".day-heading").first().textContent()) === "Today" && (await page.locator(".session").first().textContent()).includes("Underway Pat"));
+  // Not asserting "Today": 10 minutes ago is still yesterday for a few minutes after midnight in the counselor's zone.
+  check("a session under way is listed first, under a day heading", (await under.count()) === 1 && (await page.locator(".day-heading").count()) > 0 && (await page.locator(".session").first().textContent()).includes("Underway Pat"));
   check("it keeps the filled Join, and Cancel says it already started", (await under.locator("a.join:not(.alt)").count()) === 1 && /already started/i.test(await under.locator(".reason").textContent()) && await under.locator("button.quiet").isDisabled());
   await page.close();
   // ---- T039: notices, form errors, sign-in card ----
@@ -252,7 +253,46 @@ try {
   await replacePatch;
   await page.waitForTimeout(800);
   const after = await listFiles();
-  check("a successful replacement deletes the old photo and keeps only the new one", after.length === 1 && after[0] !== oldName, JSON.stringify(after));  page = await browser.newPage();
+  check("a successful replacement deletes the old photo and keeps only the new one", after.length === 1 && after[0] !== oldName, JSON.stringify(after));  // a failed reload after a replacement save must not bring back the deleted photo path on the next Save
+  let reloadDown = false;
+  await page.route("**/rest/v1/counselors*", (r) => (r.request().method() === "GET" && reloadDown ? r.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : r.fallback()));
+  await page.click("#edit-profile");
+  await page.waitForSelector("#onboarding-view:not([hidden])");
+  await page.setInputFiles("#f-photo", { name: "third.png", mimeType: "image/png", buffer: png });
+  reloadDown = true;
+  await page.click("#save-profile");
+  await page.waitForFunction(() => /could not reload/i.test(document.getElementById("message-text").textContent));
+  reloadDown = false;
+  const againPatch = page.waitForRequest((r) => r.url().includes("counselors") && r.method() === "PATCH");
+  await page.click("#save-profile"); // no new file this time
+  const sentPhoto = JSON.parse((await againPatch).postData()).photo_url;
+  await page.waitForTimeout(800);
+  const finalFiles = await listFiles();
+  check("after a failed reload, the next Save keeps the newly saved photo (not the deleted one)", finalFiles.length === 1 && sentPhoto === `${retryRow.id}/${finalFiles[0]}`, `${sentPhoto} vs ${JSON.stringify(finalFiles)}`);
+
+  // coming back to the dashboard tab shows sessions that changed meanwhile, but never closes an open Cancel question
+  page = await browser.newPage();
+  let extra = false;
+  await page.route("**/rest/v1/rpc/counselor_upcoming_sessions", async (r) => {
+    const res = await r.fetch(); const rows = await res.json();
+    r.fulfill({ response: res, json: extra ? [...rows, { id: "00000000-0000-0000-0000-00000000cafe", start_time: new Date(Date.now() + 9 * 86400000).toISOString(), end_time: new Date(Date.now() + 9 * 86400000 + 1800000).toISOString(), student_name: "Added Meanwhile", meet_link: null }] : rows });
+  });
+  await page.goto("http://localhost:3001/harness.html?who=a"); await page.waitForURL("**/index.html"); await page.waitForSelector(".session");
+  const comeBack = async () => {
+    await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true }); document.dispatchEvent(new Event("visibilitychange", { bubbles: true })); });
+    await page.waitForTimeout(1500);
+  };
+  extra = true;
+  await (await page.$$(".session"))[1].$eval("button.quiet", (b) => b.click()); // open a Cancel question
+  await comeBack();
+  check("tab return with a Cancel question open leaves it open", !!(await page.$(".confirm")) && !(await page.textContent("#sessions")).includes("Added Meanwhile"));
+  await page.keyboard.press("Enter"); // Keep
+  await comeBack();
+  check("tab return on the dashboard shows a session added meanwhile", (await page.textContent("#sessions")).includes("Added Meanwhile"));
+  await page.close();
+  page = await browser.newPage();
   await page.goto("http://localhost:3001/index.html"); await page.waitForSelector("#login-view:not([hidden])");
   const card = await page.textContent("#login-view");
   check("sign-in card: three permissions, what we do with them, and the accurate privacy line", (await page.$$("#login-view .perms li")).length === 3 && card.includes("View and edit events on all your calendars") && card.includes("View your availability in your calendars") && card.includes("never shows student or guardian contact details") && card.includes("does list them") && (await page.textContent("#sign-in")) === "Continue with Google");
